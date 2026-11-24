@@ -1,4 +1,4 @@
-﻿using Asp.Versioning;
+using Asp.Versioning;
 using FSH.Framework.Core.Context;
 using FSH.Framework.Eventing;
 using FSH.Framework.Persistence;
@@ -109,6 +109,7 @@ public class IdentityModule : IModule
         services.AddScoped<IOrganizationAdminReader>(sp => sp.GetRequiredService<OrganizationAccessReader>());
         services.AddScoped<IOrganizationMembershipReader>(sp => sp.GetRequiredService<OrganizationAccessReader>());
         services.AddScoped<IOrganizationAdminMfaReader>(sp => sp.GetRequiredService<OrganizationAccessReader>());
+        services.AddScoped<IOrganizationGroupReader>(sp => sp.GetRequiredService<OrganizationAccessReader>());
 
         // Facade for backward compatibility
         services.AddTransient<IUserService, UserService>();
@@ -144,6 +145,8 @@ public class IdentityModule : IModule
 
         // Register group role service for group-derived permissions
         services.AddScoped<IGroupRoleService, GroupRoleService>();
+        services.AddScoped<GroupAuthorizationProjection>();
+        services.AddScoped<FSH.Framework.Eventing.Outbox.EfCoreOutboxStore<IdentityDbContext>>();
 
         // Quota gauge: reports live user count per tenant for the Users quota.
         services.AddScoped<IQuotaGaugeProvider, UserCountQuotaGaugeProvider>();

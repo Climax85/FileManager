@@ -101,4 +101,27 @@ export function updateTrashRetention(retentionDays: number): Promise<{ retention
 
 export function purgeExpiredTrash(): Promise<{ purgedFiles: number; purgedFolders: number }> {
   return apiFetch<{ purgedFiles: number; purgedFolders: number }>("/api/v1/authorization/trash/purge", { method: "POST" });
+export type MoveResourceResult = {
+  resourceType: "Folder" | "File";
+  resourceId: string;
+  parentFolderId: string;
+  operationId: string;
+  synchronizationStatus: "Pending" | "Confirmed";
+  authorizationToken: string;
+};
+
+export function moveResource(
+  resourceType: "Folder" | "File",
+  resourceId: string,
+  destinationFolderId: string,
+  authorizationToken: string,
+): Promise<MoveResourceResult> {
+  return apiFetch<MoveResourceResult>(
+    `/api/v1/authorization/resources/${resourceType}/${encodeURIComponent(resourceId)}/move`,
+    {
+      method: "POST",
+      headers: { "X-Authz-Token": authorizationToken },
+      body: JSON.stringify({ destinationFolderId }),
+    },
+  );
 }
