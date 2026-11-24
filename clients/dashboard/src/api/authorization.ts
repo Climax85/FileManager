@@ -127,3 +127,25 @@ export function moveResource(
     },
   );
 }
+
+export type DiscoveredResource = {
+  resourceType: "Folder" | "File";
+  id: string;
+  name: string;
+  parentId: string | null;
+  createdAt: string;
+};
+
+export type DiscoveredResourcePage = {
+  items: DiscoveredResource[];
+  nextCursor: string | null;
+  authorizationToken: string;
+};
+
+export function discoverResources(search?: string, cursor?: string | null) {
+  const query = new URLSearchParams({ pageSize: "50" });
+  if (cursor) query.set("cursor", cursor);
+  if (search) query.set("query", search);
+  const path = search ? "/api/v1/authorization/search" : "/api/v1/authorization/shared-with-me";
+  return apiFetch<DiscoveredResourcePage>(`${path}?${query}`);
+}
