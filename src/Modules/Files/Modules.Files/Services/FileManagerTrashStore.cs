@@ -84,7 +84,8 @@ public sealed class FileManagerTrashStore(
     public async ValueTask RestoreDeletionAsync(Guid deletionId, CancellationToken cancellationToken = default)
     {
         List<FileAsset> files = await db.FileAssets.IgnoreQueryFilters()
-            .Where(file => (file.OwnerType == "MyFiles" || file.OwnerType == "User") && file.IsDeleted && file.DeletionId == deletionId)
+            .Where(file => EF.Property<string>(file, "TenantId") == currentUser.GetTenant()
+                && (file.OwnerType == "MyFiles" || file.OwnerType == "User") && file.IsDeleted && file.DeletionId == deletionId)
             .ToListAsync(cancellationToken).ConfigureAwait(false);
         foreach (FileAsset file in files)
         {
@@ -97,7 +98,8 @@ public sealed class FileManagerTrashStore(
     public async ValueTask<IReadOnlyList<FileTrashItem>> ListManagedAsync(CancellationToken cancellationToken = default)
     {
         List<FileAsset> files = await db.FileAssets.AsNoTracking().IgnoreQueryFilters()
-            .Where(file => (file.OwnerType == "MyFiles" || file.OwnerType == "User") && file.IsDeleted && file.DeletedOnUtc != null)
+            .Where(file => EF.Property<string>(file, "TenantId") == currentUser.GetTenant()
+                && (file.OwnerType == "MyFiles" || file.OwnerType == "User") && file.IsDeleted && file.DeletedOnUtc != null)
             .OrderByDescending(file => file.DeletedOnUtc)
             .ToListAsync(cancellationToken).ConfigureAwait(false);
         string userId = currentUser.GetUserId().ToString("D");
@@ -119,7 +121,8 @@ public sealed class FileManagerTrashStore(
         CancellationToken cancellationToken = default)
     {
         List<FileAsset> files = await db.FileAssets.AsNoTracking().IgnoreQueryFilters()
-            .Where(file => (file.OwnerType == "MyFiles" || file.OwnerType == "User") && file.IsDeleted && file.DeletedOnUtc != null && file.DeletedOnUtc <= cutoff)
+            .Where(file => EF.Property<string>(file, "TenantId") == currentUser.GetTenant()
+                && (file.OwnerType == "MyFiles" || file.OwnerType == "User") && file.IsDeleted && file.DeletedOnUtc != null && file.DeletedOnUtc <= cutoff)
             .ToListAsync(cancellationToken).ConfigureAwait(false);
         return files.Select(Item).ToArray();
     }
@@ -132,7 +135,8 @@ public sealed class FileManagerTrashStore(
         ArgumentNullException.ThrowIfNull(fileIds);
         if (fileIds.Count == 0) return [];
         List<FileAsset> files = await db.FileAssets.IgnoreQueryFilters()
-            .Where(file => (file.OwnerType == "MyFiles" || file.OwnerType == "User")
+            .Where(file => EF.Property<string>(file, "TenantId") == currentUser.GetTenant()
+                && (file.OwnerType == "MyFiles" || file.OwnerType == "User")
                 && fileIds.Contains(file.Id)
                 && file.IsDeleted
                 && file.DeletedOnUtc != null
@@ -147,7 +151,7 @@ public sealed class FileManagerTrashStore(
 
         Guid[] ids = files.Select(file => file.Id).ToArray();
         await db.FileAssets.IgnoreQueryFilters()
-            .Where(file => ids.Contains(file.Id))
+            .Where(file => EF.Property<string>(file, "TenantId") == currentUser.GetTenant() && ids.Contains(file.Id))
             .ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
 
         long totalBytes = files.Sum(file => file.SizeBytes);
@@ -174,7 +178,8 @@ public sealed class FileManagerTrashStore(
         IQueryable<FileAsset> query = db.FileAssets;
         if (includeDeleted) query = query.IgnoreQueryFilters();
         return await query.SingleOrDefaultAsync(
-            file => file.Id == fileId && (file.OwnerType == "MyFiles" || file.OwnerType == "User"), cancellationToken).ConfigureAwait(false);
+            file => EF.Property<string>(file, "TenantId") == currentUser.GetTenant()
+                && file.Id == fileId && (file.OwnerType == "MyFiles" || file.OwnerType == "User"), cancellationToken).ConfigureAwait(false);
     }
 
 

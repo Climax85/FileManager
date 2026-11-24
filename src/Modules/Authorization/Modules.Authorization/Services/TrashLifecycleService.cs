@@ -204,8 +204,9 @@ public sealed class TrashLifecycleService(
         Guid[] fileIds = purgedFiles.Select(file => file.Id).ToArray();
         Guid[] folderIds = expiredFolders.Select(folder => folder.Id.Value).ToArray();
         await db.ResourceGrants
-            .Where(grant => grant.ResourceId != Guid.Empty
-                && (fileIds.Contains(grant.ResourceId) || folderIds.Contains(grant.ResourceId)))
+            .Where(grant =>
+                (grant.ResourceType == AuthorizationObjectType.File && fileIds.Contains(grant.ResourceId))
+                || (grant.ResourceType == AuthorizationObjectType.Folder && folderIds.Contains(grant.ResourceId)))
             .ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 

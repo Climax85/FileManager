@@ -6,7 +6,7 @@ namespace Files.Tests.Domain;
 
 public class FileAssetTests
 {
-    private static FileAsset NewPending(Visibility visibility = Visibility.Public) =>
+    private static FileAsset NewPending(Visibility visibility = Visibility.Public, Guid? authorizationOperationId = null) =>
         FileAsset.CreatePending(
             id: Guid.NewGuid(),
             ownerType: "Product",
@@ -18,7 +18,8 @@ public class FileAssetTests
             storageKey: "tenants/t/product/2026/05/abc/x.png",
             visibility: visibility,
             createdByUserId: "user-1",
-            uploadDeadline: DateTimeOffset.UtcNow.AddMinutes(15));
+            uploadDeadline: DateTimeOffset.UtcNow.AddMinutes(15),
+            authorizationOperationId: authorizationOperationId);
 
     [Fact]
     public void CreatePending_Should_StartInPendingUpload()
@@ -107,5 +108,23 @@ public class FileAssetTests
         var f = NewPending();
         f.Restore();
         f.IsDeleted.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void SoftDeleteAndRestore_Should_PreserveAuthorizationState()
+    {
+        var file = NewPending(authorizationOperationId: Guid.CreateVersion7());
+        file.MarkAuthorizationConfirmed("zed-token", DateTimeOffset.UtcNow);
+        Guid deletionId = Guid.CreateVersion7();
+
+        file.SoftDelete("manager", DateTimeOffset.UtcNow, deletionId);
+        file.IsDeleted.ShouldBeTrue();
+        file.DeletionId.ShouldBe(deletionId);
+        file.Restore();
+
+        file.IsDeleted.ShouldBeFalse();
+        file.DeletionId.ShouldBeNull();
+        file.AuthorizationToken.ShouldBe("zed-token");
+        file.AuthorizationSynchronizationStatus.ShouldBe(FSH.Modules.Authorization.Contracts.RelationshipSynchronizationStatus.Confirmed);
     }
 }

@@ -87,6 +87,10 @@ public sealed class TrashLifecycleTests
         using var mfaAdmin = await EnableMfaAndCreateClientAsync(organization.AdminEmail, organization.TenantId);
         (await mfaAdmin.PutAsJsonAsync("/api/v1/authorization/organization/trash-retention", new { retentionDays = 1 }))
             .StatusCode.ShouldBe(HttpStatusCode.OK);
+        using var otherOrganizationAdmin = await _auth.CreateRootAdminClientAsync();
+        TrashRetentionResponse otherOrganizationRetention = await (await otherOrganizationAdmin.GetAsync("/api/v1/authorization/organization/trash-retention"))
+            .DeserializeAsync<TrashRetentionResponse>();
+        otherOrganizationRetention.RetentionDays.ShouldBe(30);
 
         // Shortening retention changes only configuration; existing trash remains until an explicit purge.
         trash = await (await admin.GetAsync("/api/v1/authorization/trash")).DeserializeAsync<TrashPageResponse>();
@@ -106,6 +110,9 @@ public sealed class TrashLifecycleTests
         purged.PurgedFolders.ShouldBe(1);
         (await admin.GetAsync($"/api/v1/authorization/folders/{folder.Id}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
         (await admin.GetAsync($"/api/v1/files/{fileId}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        await PollForAuditAsync(admin, SecurityAction.ResourceDeleted);
+        await PollForAuditAsync(admin, SecurityAction.ResourceRestored);
+        await PollForAuditAsync(admin, SecurityAction.TrashRetentionChanged);
         await PollForAuditAsync(admin, SecurityAction.ResourcePurged);
     }
 

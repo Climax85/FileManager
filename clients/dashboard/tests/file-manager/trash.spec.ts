@@ -95,17 +95,17 @@ test("server role denials remain visible instead of reporting success", async ({
   await mockProblemDetails(page, "**/api/v1/authorization/organization/trash-retention", 403, {
     title: "Forbidden",
     detail: "Organization administrator access with MFA is required.",
-  });
+  }, { method: "PUT" });
   await mockProblemDetails(page, `**/api/v1/authorization/folders/${FOLDER.id}/restore`, 404, {
     title: "Not found",
     detail: "folder not found",
-  });
+  }, { method: "POST" });
 
   await page.goto("/file-manager/trash");
   await page.getByRole("button", { name: "Save retention" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "Organization administrator access with MFA is required." })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Forbidden" })).toBeVisible();
   await page.getByRole("button", { name: "Restore Projects" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "folder not found" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Not found" })).toBeVisible();
 });
 
 test("only managers are offered folder deletion", async ({ page }) => {
