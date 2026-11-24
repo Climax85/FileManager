@@ -86,6 +86,8 @@ public sealed class AuthorizationModule : IModule
         builder.Services.AddSingleton<IAuthorizationSchemaManager, AuthzedSchemaManager>();
         builder.Services.AddScoped<IOrganizationRootProvisioner, OrganizationRootProvisioner>();
         builder.Services.AddScoped<IUserOffboarding, UserOffboardingService>();
+        builder.Services.AddScoped<AuthorizationReconciliationService>();
+        builder.Services.AddHostedService<AuthorizationReconciliationWorker>();
         builder.Services.AddScoped<AuthorizedFolderReader>();
         builder.Services.AddScoped<ResourceLineageReader>();
         builder.Services.AddScoped<ResourceSharingService>();
