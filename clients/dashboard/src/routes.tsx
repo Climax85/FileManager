@@ -111,6 +111,7 @@ const MyFilesPage = lazyNamed(() => import("@/pages/files/my-files"), "MyFilesPa
 const OrganizationRootPage = lazyNamed(() => import("@/pages/file-manager/root"), "OrganizationRootPage");
 const OrganizationFolderPage = lazyNamed(() => import("@/pages/file-manager/folder"), "OrganizationFolderPage");
 const FileManagerTrashPage = lazyNamed(() => import("@/pages/file-manager/trash"), "FileManagerTrashPage");
+const ResourceDiscoveryPage = lazyNamed(() => import("@/pages/file-manager/discovery"), "ResourceDiscoveryPage");
 const ChatPage = lazyNamed(() => import("@/pages/chat/chat-page"), "ChatPage");
 
 /**
@@ -208,6 +209,7 @@ export const router = createBrowserRouter([
           { path: "system/sessions", element: withSuspense(<SessionsPage />) },
           { path: "files", element: withSuspense(<MyFilesPage />) },
           { path: "file-manager", element: withSuspense(<OrganizationRootPage />) },
+          { path: "file-manager/discovery", element: withSuspense(<ResourceDiscoveryPage />) },
           { path: "file-manager/folders/:folderId", element: withSuspense(<OrganizationFolderPage />) },
           { path: "chat", element: withSuspense(<ChatPage />) },
           { path: "chat/:channelId", element: withSuspense(<ChatPage />) },

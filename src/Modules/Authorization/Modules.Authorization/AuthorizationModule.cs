@@ -10,6 +10,8 @@ using FSH.Modules.Authorization.Contracts;
 using FSH.Modules.Authorization.Data;
 using FSH.Modules.Authorization.Features.v1.CreateFolder;
 using FSH.Modules.Authorization.Features.v1.ListFolderChildren;
+using FSH.Modules.Authorization.Contracts.v1.Discovery;
+using FSH.Modules.Authorization.Features.v1.Discovery;
 using FSH.Modules.Authorization.Features.v1.MoveResource;
 using FSH.Modules.Authorization.Features.v1.RenameFolder;
 using FSH.Modules.Authorization.Features.v1.GetFolder;
@@ -92,6 +94,7 @@ public sealed class AuthorizationModule : IModule
         builder.Services.AddScoped<IFolderAuthorization, FolderAuthorization>();
         builder.Services.AddScoped<FolderCommandService>();
         builder.Services.AddScoped<TrashLifecycleService>();
+        builder.Services.AddScoped<ResourceDiscoveryService>();
         builder.Services.AddScoped<IResourceMoveAuthorization, ResourceMoveAuthorizer>();
         builder.Services.AddScoped<IResourceMoveHandler, FolderResourceMoveHandler>();
         builder.Services.AddHeroDbContext<AuthorizationDbContext>();
@@ -137,5 +140,7 @@ public sealed class AuthorizationModule : IModule
         group.MapGetTrashRetentionEndpoint();
         group.MapUpdateTrashRetentionEndpoint();
         group.MapPurgeExpiredTrashEndpoint();
+        group.MapGetSharedResourcesEndpoint();
+        group.MapSearchResourcesEndpoint();
     }
 }

@@ -1,3 +1,5 @@
+using FSH.Modules.Authorization.Contracts.v1.Discovery;
+
 using Asp.Versioning;
 using FluentValidation;
 using FSH.Framework.Eventing;
@@ -57,6 +59,7 @@ public sealed class FilesModule : IModule
 
         builder.Services.AddScoped<FileAccessPolicyRegistry>();
         builder.Services.AddScoped<AuthorizedFileLister>();
+        builder.Services.AddScoped<IFileDiscoveryMetadata, FileDiscoveryMetadata>();
         builder.Services.AddScoped<IFileManagerTrash, FileManagerTrashStore>();
         builder.Services.AddScoped<IFileScanner, ClamAvFileScanner>();
         builder.Services.AddEventingCore(builder.Configuration);

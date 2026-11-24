@@ -22,6 +22,7 @@ export function OrganizationRootPage() {
         </div>
       </div>
 
+      <Link to="/file-manager/discovery" className="text-sm text-[var(--color-primary)]">Shared with me and global search</Link>
       {rootQuery.isPending ? <p>Loading organization root…</p> : null}
       {rootQuery.isError ? (
         <Card>
