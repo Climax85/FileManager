@@ -1,29 +1,77 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FolderOpen, Trash2 } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { deleteOrganizationFolder, openOrganizationFolder } from "@/api/authorization";
+import { toast } from "sonner";
+import {
+  createFolder,
+  deleteOrganizationFolder,
+  listFolderChildren,
+  openOrganizationFolder,
+  renameFolder,
+} from "@/api/authorization";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 
 export function OrganizationFolderPage() {
   const { folderId = "" } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const [newFolderName, setNewFolderName] = useState("");
+  const [rename, setRename] = useState(false);
   const folderQuery = useQuery({
     queryKey: ["authorization", "folders", folderId],
     queryFn: () => openOrganizationFolder(folderId),
     enabled: folderId.length > 0,
     retry: false,
   });
-  const deleteMutation = useMutation({
-    mutationFn: (id: string) => deleteOrganizationFolder(id),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["authorization", "folders"] });
-      const parentId = folderQuery.data?.parentId;
-      await navigate(parentId ? `/file-manager/folders/${parentId}` : "/file-manager");
-      await queryClient.invalidateQueries({ queryKey: ["authorization", "trash"] });
-    },
+  const folder = folderQuery.data;
+  const childrenQuery = useInfiniteQuery({
+    queryKey: ["authorization", "folders", folderId, "children"],
+    queryFn: ({ pageParam }) => listFolderChildren(folderId, 50, pageParam, folder?.authorizationToken),
+    initialPageParam: null as string | null,
+    getNextPageParam: (page) => page.nextCursor,
+    enabled: !!folder,
   });
+
+  const createMutation = useMutation({
+    mutationFn: createFolder,
+    onSuccess: async () => {
+      setNewFolderName("");
+      await queryClient.invalidateQueries({ queryKey: ["authorization", "folders", folderId, "children"] });
+    },
+    onError: () => toast.error("Folder creation failed"),
+  });
+  const renameMutation = useMutation({
+    mutationFn: renameFolder,
+    onSuccess: async () => {
+      setRename(false);
+      await queryClient.invalidateQueries({ queryKey: ["authorization", "folders", folderId] });
+    },
+    onError: () => toast.error("Folder rename failed"),
+  });
+  const deleteMutation = useMutation({
+    mutationFn: deleteOrganizationFolder,
+    onSuccess: async () => {
+      toast.success("Folder moved to trash");
+      await queryClient.invalidateQueries({ queryKey: ["authorization", "folders"] });
+      await queryClient.invalidateQueries({ queryKey: ["authorization", "trash"] });
+      await navigate(folder?.parentId ? `/file-manager/folders/${folder.parentId}` : "/file-manager");
+    },
+    onError: () => toast.error("Folder deletion failed"),
+  });
+  const children = childrenQuery.data?.pages.flatMap((page) => page.items) ?? [];
+
+  function submitCreate() {
+    const name = newFolderName.trim();
+    if (name) createMutation.mutate({ parentId: folderId, name, authorizationToken: folder?.authorizationToken });
+  }
+
+  function submitRename() {
+    const name = newFolderName.trim();
+    if (name) renameMutation.mutate({ folderId, name, authorizationToken: folder?.authorizationToken });
+  }
 
   return (
     <div className="space-y-6">
@@ -38,15 +86,13 @@ export function OrganizationFolderPage() {
           <CardContent><CardDescription>The folder does not exist or you do not have access.</CardDescription></CardContent>
         </Card>
       ) : null}
-      {folderQuery.data ? (
+      {folder ? (
         <div className="space-y-4">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <FolderOpen className="size-6 text-[var(--color-primary)]" />
-              <div>
-                <h1 className="font-display text-2xl font-semibold">{folderQuery.data.name}</h1>
-                {folderQuery.data.isRoot ? <p className="text-sm text-[var(--color-muted-foreground)]">Organization root folder</p> : null}
-              </div>
+          <div className="flex items-center gap-3">
+            <FolderOpen className="size-6 text-[var(--color-primary)]" />
+            <div>
+              <h1 className="font-display text-2xl font-semibold">{folder.name}</h1>
+              {folder.isRoot ? <p className="text-sm text-[var(--color-muted-foreground)]">Organization root folder</p> : null}
             </div>
             {folderQuery.data.canManage && !folderQuery.data.isRoot ? (
               <Button variant="destructive" onClick={() => deleteMutation.mutate(folderId)} disabled={deleteMutation.isPending}>
@@ -54,10 +100,42 @@ export function OrganizationFolderPage() {
               </Button>
             ) : null}
           </div>
-          {deleteMutation.isError ? <p role="alert">{deleteMutation.error.message}</p> : null}
+          {folder.canEdit ? (
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="grid gap-1 text-sm">
+                {rename ? "Folder name" : "New folder name"}
+                <Input value={newFolderName} onChange={(event) => setNewFolderName(event.target.value)} />
+              </label>
+              {rename ? (
+                <>
+                  <Button disabled={renameMutation.isPending} onClick={submitRename}>Save folder name</Button>
+                  <Button variant="outline" onClick={() => setRename(false)}>Cancel</Button>
+                </>
+              ) : (
+                <>
+                  <Button disabled={createMutation.isPending} onClick={submitCreate}>Create folder</Button>
+                  {!folder.isRoot ? <Button variant="outline" onClick={() => { setRename(true); setNewFolderName(folder.name); }}>Rename folder</Button> : null}
+                </>
+              )}
+            </div>
+          ) : null}
           <Card>
             <CardHeader><CardTitle>Folder contents</CardTitle></CardHeader>
-            <CardContent><CardDescription>This folder is open. Child folders and files will appear here.</CardDescription></CardContent>
+            <CardContent className="space-y-3">
+              {children.length === 0 && !childrenQuery.isPending ? <CardDescription>No child folders.</CardDescription> : null}
+              <ul className="divide-y divide-[var(--color-border)]">
+                {children.map((child) => (
+                  <li key={child.id} className="py-2">
+                    <Link to={`/file-manager/folders/${child.id}`} className="text-[var(--color-primary)]">{child.name}</Link>
+                  </li>
+                ))}
+              </ul>
+              {childrenQuery.hasNextPage ? (
+                <Button variant="outline" disabled={childrenQuery.isFetchingNextPage} onClick={() => childrenQuery.fetchNextPage()}>
+                  Load more folders
+                </Button>
+              ) : null}
+            </CardContent>
           </Card>
         </div>
       ) : null}
