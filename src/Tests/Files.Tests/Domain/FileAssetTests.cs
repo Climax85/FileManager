@@ -127,6 +127,9 @@ public class FileAssetTests
         file.DeletionId.ShouldBeNull();
         file.AuthorizationToken.ShouldBe("zed-token");
         file.AuthorizationSynchronizationStatus.ShouldBe(FSH.Modules.Authorization.Contracts.RelationshipSynchronizationStatus.Confirmed);
+    }
+
+    [Fact]
     public void BeginMove_ReplacesParent_AndRequiresConfirmationBeforeAccess()
     {
         Guid oldParent = Guid.CreateVersion7();

@@ -184,7 +184,7 @@ public sealed class FileManagerTrashStore(
 
 
     private static FileAccessContext AccessContext(FileAsset file) => new(
-        file.Id, file.OwnerType, file.OwnerId, file.CreatedByUserId, (int)file.Visibility, file.AuthorizationToken);
+        file.Id, file.OwnerType, file.OwnerId, file.CreatedByUserId, (int)file.Visibility, file.AuthorizationToken, file.AuthorizationConfirmed);
 
     private static FileTrashItem Item(FileAsset file) => new(
         file.Id,

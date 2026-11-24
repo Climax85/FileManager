@@ -101,6 +101,8 @@ export function updateTrashRetention(retentionDays: number): Promise<{ retention
 
 export function purgeExpiredTrash(): Promise<{ purgedFiles: number; purgedFolders: number }> {
   return apiFetch<{ purgedFiles: number; purgedFolders: number }>("/api/v1/authorization/trash/purge", { method: "POST" });
+}
+
 export type MoveResourceResult = {
   resourceType: "Folder" | "File";
   resourceId: string;
