@@ -4,7 +4,6 @@ import { Link } from "react-router-dom";
 import { getOrganizationRoot } from "@/api/authorization";
 import { SharingPanel } from "@/components/file-manager/sharing-panel";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { SharingPanel } from "@/components/file-manager/sharing-panel";
 
 export function OrganizationRootPage() {
   const rootQuery = useQuery({

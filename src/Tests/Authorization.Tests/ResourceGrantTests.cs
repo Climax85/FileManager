@@ -48,6 +48,7 @@ public sealed class ResourceGrantTests
         grant.Status.ShouldBe(ResourceGrantStatus.Revoked);
         grant.IsEffective.ShouldBeFalse();
     }
+
     [Theory]
     [InlineData(AuthorizationRelation.Viewer)]
     [InlineData(AuthorizationRelation.Editor)]

@@ -114,7 +114,6 @@ export function SharingPanel({ resource, organizationId, authorizationToken }: S
     if (value === "Manager") setExpiresAt("");
   };
 
-
   return (
     <Card>
       <CardHeader>

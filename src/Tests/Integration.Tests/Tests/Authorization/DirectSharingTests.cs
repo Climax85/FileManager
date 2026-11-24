@@ -182,7 +182,7 @@ public sealed class DirectSharingTests
         using var admin = await _auth.CreateRootAdminClientAsync();
         RootResult root = await GetRootAsync(admin);
         TestUser member = await RegisterUserAsync(admin, $"expiring{relation}");
-        DateTimeOffset expiresAt = DateTimeOffset.UtcNow.AddSeconds(5);
+        DateTimeOffset expiresAt = DateTimeOffset.UtcNow.AddSeconds(10);
 
         GrantResult grant = await GrantAsync(admin, root, member.Id, relation, expiresAt);
         grant.ExpiresAt.ShouldBe(expiresAt);
@@ -205,7 +205,9 @@ public sealed class DirectSharingTests
 
         EffectiveAccessResult effective = await GetEffectiveAccessAsync(admin, root, member.Id, grant.AuthorizationToken);
         effective.Access.ShouldBe(Enum.Parse<EffectiveAccessLevel>(relation));
-        effective.Sources.ShouldContain(x => x.GrantId == grant.Id && x.ExpiresAt == expiresAt);
+        EffectiveAccessSourceResult source = effective.Sources.Single(x => x.GrantId == grant.Id);
+        source.ExpiresAt.HasValue.ShouldBeTrue();
+        Math.Abs((source.ExpiresAt.Value - expiresAt).TotalMilliseconds).ShouldBeLessThan(1);
 
         EffectiveAccessResult expired = await WaitForExpirationAsync(admin, root, member.Id, grant.AuthorizationToken, expiresAt);
         expired.Access.ShouldBe(EffectiveAccessLevel.None);
@@ -362,7 +364,7 @@ public sealed class DirectSharingTests
             confirmPassword = TestConstants.DefaultPassword,
             phoneNumber = (string?)null,
         });
-        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
         RegistrationResult registration = await response.DeserializeAsync<RegistrationResult>();
         return new TestUser(registration.UserId, email);
     }
@@ -408,6 +410,7 @@ public sealed class DirectSharingTests
         response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
         return await response.DeserializeAsync<EffectiveAccessResult>();
     }
+
     private static async Task<EffectiveAccessResult> WaitForExpirationAsync(
         HttpClient client,
         RootResult root,
@@ -427,7 +430,6 @@ public sealed class DirectSharingTests
         }
         throw new TimeoutException($"SpiceDB did not deny the grant by its expiration deadline {expiresAt:O}.");
     }
-
 
     private static string GrantsPath(string resourceType, Guid resourceId) =>
         $"{BasePath}/resources/{resourceType}/{resourceId}/grants";

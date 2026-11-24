@@ -28,7 +28,7 @@ definition folder {
     relation viewer_unit: organizational_unit with expiration
     relation editor: user with expiration | group#member with expiration | organization#member with expiration
     relation editor_unit: organizational_unit with expiration
-    relation manager: user
+    relation manager: user | group#member
 
     permission view: user = organization->member & (viewer + viewer_unit->member + editor + editor_unit->member + manager + organization->admin + parent->view)
     permission edit: user = organization->member & (editor + editor_unit->member + manager + organization->admin + parent->edit)
@@ -42,7 +42,7 @@ definition file {
     relation viewer_unit: organizational_unit with expiration
     relation editor: user with expiration | group#member with expiration | organization#member with expiration
     relation editor_unit: organizational_unit with expiration
-    relation manager: user
+    relation manager: user | group#member
 
     permission view: user = organization->member & (viewer + viewer_unit->member + editor + editor_unit->member + manager + organization->admin + folder->view)
     permission download: user = view
