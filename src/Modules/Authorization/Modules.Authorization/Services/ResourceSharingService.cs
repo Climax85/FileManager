@@ -22,6 +22,7 @@ public sealed class ResourceSharingService(
     IPermissionChecker permissionChecker,
     IRelationshipWriter relationshipWriter,
     ResourceLineageReader lineageReader,
+    OrganizationalUnitHierarchy unitHierarchy,
     EfCoreOutboxStore<AuthorizationDbContext> outbox,
     IAuditClient auditClient,
     TimeProvider timeProvider)
@@ -169,6 +170,9 @@ public sealed class ResourceSharingService(
         }
 
         IReadOnlyList<AuthorizationObject> lineage = await lineageReader.ReadAsync(resource, context.OrganizationId, requestedToken, cancellationToken).ConfigureAwait(false);
+        IReadOnlyList<string> unitIds = access == EffectiveAccessLevel.None
+            ? []
+            : await unitHierarchy.GetUnitIdsForMemberAsync(context.OrganizationId, subjectId, cancellationToken).ConfigureAwait(false);
         DateTimeOffset now = timeProvider.GetUtcNow();
         IReadOnlyList<GroupId> groupIds = access == EffectiveAccessLevel.None
             ? []
@@ -179,8 +183,9 @@ public sealed class ResourceSharingService(
             .Where(x => resourceIds.Contains(x.ResourceId) && x.Status == ResourceGrantStatus.Active &&
                 (x.ExpiresAt == null || x.ExpiresAt > now) &&
                 ((x.SubjectType == AuthorizationObjectType.User && x.SubjectId == subjectId.Value) ||
+                 (x.SubjectType == AuthorizationObjectType.Organization && x.SubjectId == context.OrganizationId.Value) ||
                  (x.SubjectType == AuthorizationObjectType.Group && groupSubjectIds.Contains(x.SubjectId)) ||
-                 (x.SubjectType == AuthorizationObjectType.Organization && x.SubjectId == context.OrganizationId.Value)))
+                 (x.SubjectType == AuthorizationObjectType.OrganizationalUnit && unitIds.Contains(x.SubjectId))))
             .ToListAsync(cancellationToken).ConfigureAwait(false);
         EffectiveAccessSourceResponse[] sources = [.. grants.Select(grant =>
         {
@@ -189,6 +194,10 @@ public sealed class ResourceSharingService(
             if (grant.SubjectType == AuthorizationObjectType.Organization)
             {
                 source = EffectiveAccessSourceKind.Organization;
+            }
+            else if (grant.SubjectType == AuthorizationObjectType.OrganizationalUnit)
+            {
+                source = EffectiveAccessSourceKind.OrganizationalUnit;
             }
             else if (grant.SubjectType == AuthorizationObjectType.Group)
             {
@@ -234,6 +243,21 @@ public sealed class ResourceSharingService(
             }
             return AuthorizationSubjects.For(userId);
         }
+        if (command.SubjectType == AuthorizationObjectType.OrganizationalUnit)
+        {
+            if (command.Relation == AuthorizationRelation.Manager)
+            {
+                throw new CustomException("Organizational-unit grants support viewer or editor access, not manager access.", [], HttpStatusCode.BadRequest);
+            }
+            if (!Guid.TryParse(command.SubjectId, out Guid id)) throw new NotFoundException("organizational unit not found");
+            var unitId = new OrganizationalUnitId(id);
+            if (!await db.OrganizationalUnits.AsNoTracking().AnyAsync(
+                    x => x.Id == unitId && x.OrganizationId == organizationId, cancellationToken).ConfigureAwait(false))
+            {
+                throw new NotFoundException("organizational unit not found");
+            }
+            return AuthorizationSubjects.For(unitId);
+        }
         if (command.SubjectType == AuthorizationObjectType.Group)
         {
             if (!Guid.TryParse(command.SubjectId, out Guid parsedGroupId) || parsedGroupId == Guid.Empty)
@@ -249,7 +273,6 @@ public sealed class ResourceSharingService(
 
             return AuthorizationSubjects.Members(AuthorizationObjects.For(groupId));
         }
-
         if (command.SubjectType != AuthorizationObjectType.Organization ||
             !string.Equals(command.SubjectId.Trim(), organizationId.Value, StringComparison.Ordinal))
         {

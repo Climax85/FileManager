@@ -15,7 +15,8 @@ public sealed class FailClosedPermissionChecker(
     AuthorizationDbContext db,
     ICurrentUser currentUser,
     IOrganizationMembershipReader membershipReader,
-    ResourceLineageReader lineageReader) : IPermissionChecker
+    ResourceLineageReader lineageReader,
+    OrganizationalUnitHierarchy unitHierarchy) : IPermissionChecker
 {
     public async ValueTask<PermissionCheckResult> CheckAsync(
         PermissionCheck request,
@@ -52,30 +53,39 @@ public sealed class FailClosedPermissionChecker(
 
         string? tenant = currentUser.GetTenant();
         if (string.IsNullOrWhiteSpace(tenant)) return Deny(result);
+        var organizationId = new OrganizationId(tenant);
         IReadOnlyList<AuthorizationObject> lineage = await lineageReader.ReadAsync(
-            result.Request.Resource, new OrganizationId(tenant), result.Request.Consistency?.AtLeastAsFreshToken, cancellationToken)
+            result.Request.Resource, organizationId, result.Request.Consistency?.AtLeastAsFreshToken, cancellationToken)
             .ConfigureAwait(false);
         Guid[] resourceIds = [.. lineage.Select(x => Guid.Parse(x.ObjectId))];
+        var pendingSubjects = await db.ResourceGrants.AsNoTracking()
+            .Where(x => resourceIds.Contains(x.ResourceId) &&
+                (x.Status == ResourceGrantStatus.Pending || x.Status == ResourceGrantStatus.RevocationPending))
+            .Select(x => new { x.SubjectType, x.SubjectId })
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        bool hasUnconfirmedMutation = pendingSubjects.Any(x =>
+            (x.SubjectType == AuthorizationObjectType.User && x.SubjectId == result.Request.Subject.Value) ||
+            (x.SubjectType == AuthorizationObjectType.Organization && x.SubjectId == tenant));
+        string[] unitGrantIds = [.. pendingSubjects
+            .Where(x => x.SubjectType == AuthorizationObjectType.OrganizationalUnit)
+            .Select(x => x.SubjectId)];
+        if (!hasUnconfirmedMutation && unitGrantIds.Length > 0)
+        {
+            IReadOnlyList<string> memberUnitIds = await unitHierarchy.GetUnitIdsForMemberAsync(
+                organizationId, result.Request.Subject, cancellationToken).ConfigureAwait(false);
+            hasUnconfirmedMutation = memberUnitIds.Any(unitGrantIds.Contains);
+        }
+
         FolderId[] folderIds = [.. lineage
             .Where(x => x.Type == AuthorizationObjectType.Folder)
             .Select(x => new FolderId(Guid.Parse(x.ObjectId)))];
-        bool hasUnconfirmedMutation = await db.ResourceGrants.AsNoTracking().AnyAsync(x =>
-            resourceIds.Contains(x.ResourceId) &&
-            (x.Status == ResourceGrantStatus.Pending || x.Status == ResourceGrantStatus.RevocationPending) &&
-            ((x.SubjectType == AuthorizationObjectType.User && x.SubjectId == result.Request.Subject.Value) ||
-             (x.SubjectType == AuthorizationObjectType.Organization && x.SubjectId == tenant)), cancellationToken)
-            .ConfigureAwait(false);
         bool hasUnconfirmedFolderMove = await db.Folders.AsNoTracking()
             .Where(folder => folderIds.Contains(folder.Id))
             .Join(db.RelationshipSyncs.AsNoTracking(), folder => folder.SynchronizationId, sync => sync.OperationId,
                 (_, sync) => sync)
             .AnyAsync(sync => sync.Status != RelationshipSynchronizationStatus.Confirmed, cancellationToken)
             .ConfigureAwait(false);
-        if (hasUnconfirmedFolderMove)
-        {
-            return Deny(result);
-        }
-        return hasUnconfirmedMutation ? Deny(result) : result;
+        return hasUnconfirmedMutation || hasUnconfirmedFolderMove ? Deny(result) : result;
     }
 
     private static PermissionCheckResult Deny(PermissionCheckResult result) =>

@@ -89,9 +89,15 @@ public sealed class ResourceGrant
     public AuthorizationSubject Subject() => new(
         new AuthorizationObject(SubjectType, SubjectId), SubjectRelation);
 
-    public RelationshipMutation GrantMutation() => RelationshipMutation.Touch(Resource(), Relation, Subject(), ExpiresAt);
+    public RelationshipMutation GrantMutation() => RelationshipMutation.Touch(Resource(), ProviderRelation(), Subject(), ExpiresAt);
 
-    public RelationshipMutation RevocationMutation() => RelationshipMutation.Delete(Resource(), Relation, Subject());
+    public RelationshipMutation RevocationMutation() => RelationshipMutation.Delete(Resource(), ProviderRelation(), Subject());
+
+    private AuthorizationRelation ProviderRelation()
+    {
+        if (SubjectType != AuthorizationObjectType.OrganizationalUnit) return Relation;
+        return Relation == AuthorizationRelation.Viewer ? AuthorizationRelation.ViewerUnit : AuthorizationRelation.EditorUnit;
+    }
 
     public void MarkConfirmed(string zedToken, DateTimeOffset confirmedAt)
     {

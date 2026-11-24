@@ -30,10 +30,15 @@ relationships: |
   organizational_unit:acme-parent#organization@organization:acme
   organizational_unit:acme-parent#direct_member@user:carol
   organizational_unit:acme-child#organization@organization:acme
-  organizational_unit:acme-child#child_of@organizational_unit:acme-parent
+  organizational_unit:acme-parent#child_unit@organizational_unit:acme-child
   organizational_unit:acme-child#direct_member@user:dan
+  organizational_unit:acme-grandchild#organization@organization:acme
+  organizational_unit:acme-child#child_unit@organizational_unit:acme-grandchild
+  organizational_unit:acme-grandchild#direct_member@user:frank
   folder:acme-unit-shared#organization@organization:acme
   folder:acme-unit-shared#viewer_unit@organizational_unit:acme-parent
+  folder:acme-unit-editor#organization@organization:acme
+  folder:acme-unit-editor#editor_unit@organizational_unit:acme-parent
   folder:acme-org-shared#organization@organization:acme
   folder:acme-org-shared#viewer@organization:acme#member
   folder:acme-depth-1#organization@organization:acme
@@ -65,6 +70,10 @@ assertions:
     - "file:acme-group-file#manage@user:bob"
     - "folder:acme-unit-shared#view@user:carol"
     - "folder:acme-unit-shared#view@user:dan"
+    - "folder:acme-unit-shared#view@user:frank"
+    - "folder:acme-unit-editor#edit@user:carol"
+    - "folder:acme-unit-editor#edit@user:dan"
+    - "folder:acme-unit-editor#edit@user:frank"
     - "folder:acme-org-shared#view@user:bob"
     - "folder:acme-child#view@user:alice"
     - "folder:acme-child#manage@user:alice"
@@ -90,6 +99,10 @@ assertions:
     - "folder:acme-group-manager#view@user:eve"
     - "file:acme-group-file#manage@user:carol"
     - "folder:acme-unit-shared#view@user:bob"
+    - "folder:acme-unit-shared#view@user:eve"
+    - "folder:acme-unit-shared#edit@user:frank"
+    - "folder:acme-unit-editor#edit@user:bob"
+    - "folder:acme-unit-editor#edit@user:eve"
     - "folder:acme-org-shared#view@user:eve"
     - "folder:acme-org-shared#edit@user:bob"
     - "folder:acme-root#edit@user:carol"

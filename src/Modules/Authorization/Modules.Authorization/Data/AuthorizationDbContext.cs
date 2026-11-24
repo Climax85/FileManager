@@ -22,6 +22,8 @@ public sealed class AuthorizationDbContext(
 
     public DbSet<OrganizationProjection> Organizations => Set<OrganizationProjection>();
     public DbSet<Folder> Folders => Set<Folder>();
+    public DbSet<OrganizationalUnit> OrganizationalUnits => Set<OrganizationalUnit>();
+    public DbSet<OrganizationalUnitMember> OrganizationalUnitMembers => Set<OrganizationalUnitMember>();
     public DbSet<RelationshipSynchronization> RelationshipSyncs => Set<RelationshipSynchronization>();
     public DbSet<ResourceGrant> ResourceGrants => Set<ResourceGrant>();
     public DbSet<OrganizationTrashRetention> OrganizationTrashRetentions => Set<OrganizationTrashRetention>();

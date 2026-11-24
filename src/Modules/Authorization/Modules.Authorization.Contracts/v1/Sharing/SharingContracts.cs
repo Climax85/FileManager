@@ -66,6 +66,7 @@ public enum EffectiveAccessSourceKind
     Inherited = 2,
     Organization = 3,
     Group = 4,
+    OrganizationalUnit = 5,
 }
 
 public sealed record EffectiveAccessSourceResponse(
