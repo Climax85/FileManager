@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { FolderOpen, FolderTree } from "lucide-react";
+import { FolderOpen, FolderTree, Trash2 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { getOrganizationRoot } from "@/api/authorization";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -38,12 +38,18 @@ export function OrganizationRootPage() {
             <CardTitle>{rootQuery.data.name}</CardTitle>
             <CardDescription>Organization root folder</CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="flex flex-wrap gap-2">
             <Link
               to={`/file-manager/folders/${rootQuery.data.id}`}
               className="inline-flex items-center gap-2 rounded-md bg-[var(--color-primary)] px-4 py-2 text-sm font-medium text-[var(--color-primary-foreground)]"
             >
               <FolderOpen className="size-4" /> Open root folder
+            </Link>
+            <Link
+              to="/file-manager/trash"
+              className="inline-flex items-center gap-2 rounded-md border border-[var(--color-border)] px-4 py-2 text-sm font-medium"
+            >
+              <Trash2 className="size-4" /> Trash
             </Link>
           </CardContent>
         </Card>

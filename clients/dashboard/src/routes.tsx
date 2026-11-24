@@ -110,6 +110,7 @@ const GroupDetailPage = lazyNamed(
 const MyFilesPage = lazyNamed(() => import("@/pages/files/my-files"), "MyFilesPage");
 const OrganizationRootPage = lazyNamed(() => import("@/pages/file-manager/root"), "OrganizationRootPage");
 const OrganizationFolderPage = lazyNamed(() => import("@/pages/file-manager/folder"), "OrganizationFolderPage");
+const FileManagerTrashPage = lazyNamed(() => import("@/pages/file-manager/trash"), "FileManagerTrashPage");
 const ChatPage = lazyNamed(() => import("@/pages/chat/chat-page"), "ChatPage");
 
 /**
@@ -202,6 +203,7 @@ export const router = createBrowserRouter([
           { path: "invoices/:id", element: withSuspense(<InvoiceDetailPage />) },
           { path: "system/health", element: withSuspense(<HealthPage />) },
           { path: "system/audits", element: withSuspense(<AuditsPage />) },
+          { path: "file-manager/trash", element: withSuspense(<FileManagerTrashPage />) },
           { path: "system/trash", element: withSuspense(<TrashPage />) },
           { path: "system/sessions", element: withSuspense(<SessionsPage />) },
           { path: "files", element: withSuspense(<MyFilesPage />) },

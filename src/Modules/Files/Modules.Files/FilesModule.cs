@@ -56,6 +56,7 @@ public sealed class FilesModule : IModule
 
         builder.Services.AddScoped<FileAccessPolicyRegistry>();
         builder.Services.AddScoped<AuthorizedFileLister>();
+        builder.Services.AddScoped<IFileManagerTrash, FileManagerTrashStore>();
         builder.Services.AddScoped<IFileScanner, ClamAvFileScanner>();
         builder.Services.AddEventingCore(builder.Configuration);
         builder.Services.AddEventingForDbContext<FilesDbContext>();

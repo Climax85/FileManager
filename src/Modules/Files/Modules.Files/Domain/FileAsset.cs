@@ -41,6 +41,7 @@ public sealed class FileAsset : AggregateRoot<Guid>, ISoftDeletable
     public bool IsDeleted { get; private set; }
     public DateTimeOffset? DeletedOnUtc { get; private set; }
     public string? DeletedBy { get; private set; }
+    public Guid? DeletionId { get; private set; }
 
     private FileAsset() { }
 
@@ -147,6 +148,17 @@ public sealed class FileAsset : AggregateRoot<Guid>, ISoftDeletable
             new FileFinalizedDomainEvent(Id, OwnerType, OwnerId, Status, id, ts)));
     }
 
+    public void SoftDelete(string deletedBy, DateTimeOffset deletedAt, Guid deletionId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(deletedBy);
+        if (IsDeleted) return;
+        IsDeleted = true;
+        DeletedBy = deletedBy;
+        DeletedOnUtc = deletedAt;
+        DeletionId = deletionId;
+        UpdatedAtUtc = deletedAt.UtcDateTime;
+    }
+
     /// <summary>Reverses a soft delete. Idempotent.</summary>
     public void Restore()
     {
@@ -154,6 +166,7 @@ public sealed class FileAsset : AggregateRoot<Guid>, ISoftDeletable
         IsDeleted = false;
         DeletedOnUtc = null;
         DeletedBy = null;
+        DeletionId = null;
         UpdatedAtUtc = DateTime.UtcNow;
     }
 

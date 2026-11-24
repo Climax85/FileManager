@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 namespace FSH.Modules.Identity.Services;
 
 internal sealed class OrganizationAccessReader(UserManager<FshUser> userManager)
-    : IOrganizationAdminReader, IOrganizationMembershipReader
+    : IOrganizationAdminReader, IOrganizationMembershipReader, IOrganizationAdminMfaReader
 {
     public async Task<IReadOnlyList<UserId>> GetAdministratorIdsAsync(CancellationToken cancellationToken = default)
     {
@@ -20,6 +20,10 @@ internal sealed class OrganizationAccessReader(UserManager<FshUser> userManager)
             .OrderBy(id => id.Value, StringComparer.Ordinal)
             .ToArray();
     }
+
+    public Task<bool> HasCompletedEnrollmentAsync(UserId userId, CancellationToken cancellationToken = default) =>
+        userManager.Users.AsNoTracking()
+            .AnyAsync(user => user.Id == userId.Value && user.IsActive && user.TwoFactorEnabled, cancellationToken);
 
     public Task<bool> IsActiveMemberAsync(UserId userId, CancellationToken cancellationToken = default) =>
         userManager.Users.AsNoTracking()

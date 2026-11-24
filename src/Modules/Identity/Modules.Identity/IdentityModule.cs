@@ -108,6 +108,7 @@ public class IdentityModule : IModule
         services.AddScoped<OrganizationAccessReader>();
         services.AddScoped<IOrganizationAdminReader>(sp => sp.GetRequiredService<OrganizationAccessReader>());
         services.AddScoped<IOrganizationMembershipReader>(sp => sp.GetRequiredService<OrganizationAccessReader>());
+        services.AddScoped<IOrganizationAdminMfaReader>(sp => sp.GetRequiredService<OrganizationAccessReader>());
 
         // Facade for backward compatibility
         services.AddTransient<IUserService, UserService>();

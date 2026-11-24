@@ -45,6 +45,10 @@ public sealed class FolderConfiguration : IEntityTypeConfiguration<Folder>
             .HasForeignKey(x => new { x.OrganizationId, x.ParentId })
             .HasPrincipalKey(x => new { x.OrganizationId, x.Id })
             .OnDelete(DeleteBehavior.Restrict);
+        builder.Property(x => x.IsDeleted).IsRequired();
+        builder.Property(x => x.DeletedOnUtc);
+        builder.Property(x => x.DeletedBy).HasMaxLength(64);
+        builder.Property(x => x.DeletionId);
         builder.HasIndex(x => new { x.ParentId, x.CreatedAt, x.Id })
             .HasDatabaseName("IX_Folders_ParentCursor");
         builder.HasIndex(x => x.IsRoot)
@@ -54,6 +58,25 @@ public sealed class FolderConfiguration : IEntityTypeConfiguration<Folder>
     }
 }
 
+public sealed class OrganizationTrashRetentionConfiguration : IEntityTypeConfiguration<OrganizationTrashRetention>
+{
+    public void Configure(EntityTypeBuilder<OrganizationTrashRetention> builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        builder.ToTable("OrganizationTrashRetentions");
+        builder.HasKey(x => x.OrganizationId);
+        builder.Property(x => x.OrganizationId)
+            .HasConversion(id => id.Value, value => new OrganizationId(value))
+            .HasMaxLength(64);
+        builder.Property(x => x.RetentionDays).IsRequired();
+        builder.Property(x => x.UpdatedAt);
+        builder.Property(x => x.UpdatedBy).HasMaxLength(64);
+        builder.HasIndex(x => new { x.OrganizationId, x.RetentionDays });
+        builder.ToTable(table => table.HasCheckConstraint(
+            "CK_OrganizationTrashRetentions_Days",
+            "\"RetentionDays\" >= 1 AND \"RetentionDays\" <= 3650"));
+    }
+}
 
 public sealed class RelationshipSynchronizationConfiguration : IEntityTypeConfiguration<RelationshipSynchronization>
 {

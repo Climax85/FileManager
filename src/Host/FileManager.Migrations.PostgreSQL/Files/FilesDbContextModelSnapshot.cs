@@ -67,6 +67,9 @@ namespace FileManager.Migrations.PostgreSQL.Files
                     b.Property<DateTimeOffset?>("DeletedOnUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid?>("DeletionId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("FileName")
                         .IsRequired()
                         .HasMaxLength(260)
