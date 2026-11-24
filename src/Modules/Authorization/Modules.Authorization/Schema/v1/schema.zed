@@ -15,9 +15,9 @@ definition group {
 definition organizational_unit {
     relation organization: organization
     relation direct_member: user
-    relation child_of: organizational_unit
+    relation child_unit: organizational_unit
 
-    permission member: user = direct_member + child_of->member
+    permission member: user = direct_member + child_unit->member
 }
 
 definition folder {

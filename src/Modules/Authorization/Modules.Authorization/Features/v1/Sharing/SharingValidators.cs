@@ -11,8 +11,8 @@ public sealed class CreateResourceGrantCommandValidator : AbstractValidator<Crea
         RuleFor(x => x.ResourceType).Must(x => x is AuthorizationObjectType.File or AuthorizationObjectType.Folder)
             .WithMessage("Only file and folder resources can be shared.");
         RuleFor(x => x.ResourceId).NotEmpty();
-        RuleFor(x => x.SubjectType).Must(x => x is AuthorizationObjectType.User or AuthorizationObjectType.Organization)
-            .WithMessage("Sharing subjects must be users or the explicit organization member set.");
+        RuleFor(x => x.SubjectType).Must(x => x is AuthorizationObjectType.User or AuthorizationObjectType.Organization or AuthorizationObjectType.OrganizationalUnit)
+            .WithMessage("Sharing subjects must be users, organizational units, or the explicit organization member set.");
         RuleFor(x => x.SubjectId).NotEmpty().MaximumLength(128);
         RuleFor(x => x.Relation).Must(x => x is AuthorizationRelation.Viewer or AuthorizationRelation.Editor or AuthorizationRelation.Manager)
             .WithMessage("The grant relation must be viewer, editor, or manager.");
@@ -22,6 +22,9 @@ public sealed class CreateResourceGrantCommandValidator : AbstractValidator<Crea
         RuleFor(x => x.Relation).Must(x => x is AuthorizationRelation.Viewer or AuthorizationRelation.Editor)
             .When(x => x.SubjectType == AuthorizationObjectType.Organization)
             .WithMessage("Organization-wide grants support viewer or editor access.");
+        RuleFor(x => x.Relation).Must(x => x is AuthorizationRelation.Viewer or AuthorizationRelation.Editor)
+            .When(x => x.SubjectType == AuthorizationObjectType.OrganizationalUnit)
+            .WithMessage("Organizational-unit grants support viewer or editor access.");
     }
 }
 

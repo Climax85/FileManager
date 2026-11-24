@@ -83,6 +83,37 @@ partial class AuthorizationDbContextModelSnapshot : ModelSnapshot
             b.HasAnnotation("Finbuckle:MultiTenant", true);
         });
 
+        modelBuilder.Entity("FSH.Modules.Authorization.Domain.OrganizationalUnit", b =>
+        {
+            b.Property<Guid>("Id").HasColumnType("uuid");
+            b.Property<DateTimeOffset>("CreatedAt").HasColumnType("timestamp with time zone");
+            b.Property<string>("Name").IsRequired().HasMaxLength(256).HasColumnType("character varying(256)");
+            b.Property<string>("OrganizationId").IsRequired().HasMaxLength(64).HasColumnType("character varying(64)");
+            b.Property<Guid?>("ParentId").HasColumnType("uuid");
+            b.Property<string>("TenantId").IsRequired().HasColumnType("text");
+            b.Property<string>("Type").IsRequired().HasMaxLength(32).HasColumnType("character varying(32)");
+            b.HasKey("Id");
+            b.HasAlternateKey("OrganizationId", "Id");
+            b.HasIndex("ParentId", "Id").HasDatabaseName("IX_OrganizationalUnits_Parent");
+            b.HasIndex("OrganizationId", "ParentId");
+            b.ToTable("OrganizationalUnits", "authorization");
+            b.HasAnnotation("Finbuckle:MultiTenant", true);
+        });
+
+        modelBuilder.Entity("FSH.Modules.Authorization.Domain.OrganizationalUnitMember", b =>
+        {
+            b.Property<Guid>("UnitId").HasColumnType("uuid");
+            b.Property<string>("UserId").HasMaxLength(128).HasColumnType("character varying(128)");
+            b.Property<DateTimeOffset>("CreatedAt").HasColumnType("timestamp with time zone");
+            b.Property<string>("OrganizationId").IsRequired().HasMaxLength(64).HasColumnType("character varying(64)");
+            b.Property<string>("TenantId").IsRequired().HasColumnType("text");
+            b.HasKey("UnitId", "UserId");
+            b.HasIndex("OrganizationId", "UserId", "UnitId").HasDatabaseName("IX_OrganizationalUnitMembers_User");
+            b.HasIndex("OrganizationId", "UnitId");
+            b.ToTable("OrganizationalUnitMembers", "authorization");
+            b.HasAnnotation("Finbuckle:MultiTenant", true);
+        });
+
         modelBuilder.Entity("FSH.Modules.Authorization.Domain.RelationshipSynchronization", b =>
         {
             b.Property<Guid>("OperationId").HasColumnType("uuid");
@@ -131,6 +162,24 @@ partial class AuthorizationDbContextModelSnapshot : ModelSnapshot
                 .HasForeignKey("OrganizationId", "ParentId")
                 .HasPrincipalKey("OrganizationId", "Id")
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity("FSH.Modules.Authorization.Domain.OrganizationalUnit", b =>
+        {
+            b.HasOne("FSH.Modules.Authorization.Domain.OrganizationalUnit", null)
+                .WithMany()
+                .HasForeignKey("OrganizationId", "ParentId")
+                .HasPrincipalKey("OrganizationId", "Id")
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity("FSH.Modules.Authorization.Domain.OrganizationalUnitMember", b =>
+        {
+            b.HasOne("FSH.Modules.Authorization.Domain.OrganizationalUnit", null)
+                .WithMany()
+                .HasForeignKey("OrganizationId", "UnitId")
+                .HasPrincipalKey("OrganizationId", "Id")
+                .OnDelete(DeleteBehavior.Cascade);
         });
 #pragma warning restore 612, 618
     }

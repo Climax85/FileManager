@@ -14,6 +14,7 @@ using FSH.Modules.Authorization.Features.v1.RenameFolder;
 using FSH.Modules.Authorization.Features.v1.GetFolder;
 using FSH.Modules.Authorization.Features.v1.GetOrganizationRoot;
 using FSH.Modules.Authorization.Features.v1.Sharing;
+using FSH.Modules.Authorization.Features.v1.OrganizationalUnits;
 using FSH.Modules.Authorization.Infrastructure;
 using FSH.Modules.Authorization.Services;
 using Microsoft.AspNetCore.Builder;
@@ -82,6 +83,8 @@ public sealed class AuthorizationModule : IModule
         builder.Services.AddScoped<AuthorizedFolderReader>();
         builder.Services.AddScoped<ResourceLineageReader>();
         builder.Services.AddScoped<ResourceSharingService>();
+        builder.Services.AddScoped<OrganizationalUnitHierarchy>();
+        builder.Services.AddScoped<OrganizationalUnitService>();
         builder.Services.AddScoped<IFolderHierarchy, FolderHierarchy>();
         builder.Services.AddScoped<IFolderAuthorization, FolderAuthorization>();
         builder.Services.AddScoped<FolderCommandService>();
@@ -117,5 +120,9 @@ public sealed class AuthorizationModule : IModule
         group.MapCreateFolderEndpoint();
         group.MapRenameFolderEndpoint();
         group.MapListFolderChildrenEndpoint();
+        group.MapCreateOrganizationalUnitEndpoint();
+        group.MapChangeOrganizationalUnitParentEndpoint();
+        group.MapAddOrganizationalUnitMemberEndpoint();
+        group.MapRemoveOrganizationalUnitMemberEndpoint();
     }
 }
