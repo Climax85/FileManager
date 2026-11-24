@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { FolderOpen, FolderTree } from "lucide-react";
 import { Link } from "react-router-dom";
 import { getOrganizationRoot } from "@/api/authorization";
+import { SharingPanel } from "@/components/file-manager/sharing-panel";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { SharingPanel } from "@/components/file-manager/sharing-panel";
 
