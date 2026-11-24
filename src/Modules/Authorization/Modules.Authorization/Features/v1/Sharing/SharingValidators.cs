@@ -16,6 +16,9 @@ public sealed class CreateResourceGrantCommandValidator : AbstractValidator<Crea
         RuleFor(x => x.SubjectId).NotEmpty().MaximumLength(128);
         RuleFor(x => x.Relation).Must(x => x is AuthorizationRelation.Viewer or AuthorizationRelation.Editor or AuthorizationRelation.Manager)
             .WithMessage("The grant relation must be viewer, editor, or manager.");
+        RuleFor(x => x.ExpiresAt).Null()
+            .When(x => x.Relation == AuthorizationRelation.Manager)
+            .WithMessage("Manager grants are durable and cannot expire.");
         RuleFor(x => x.ConfirmOrganizationWide).Equal(true)
             .When(x => x.SubjectType == AuthorizationObjectType.Organization)
             .WithMessage("Organization-wide sharing requires explicit confirmation.");

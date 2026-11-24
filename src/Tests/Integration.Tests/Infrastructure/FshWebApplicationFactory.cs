@@ -54,7 +54,7 @@ public sealed class FshWebApplicationFactory : WebApplicationFactory<Program>, I
         .Build();
     private readonly IContainer _spiceDb = new ContainerBuilder("authzed/spicedb:v1.57.1")
         .WithWaitStrategy(Wait.ForUnixContainer().UntilInternalTcpPortIsAvailable(50051))
-        .WithCommand("serve-testing", "--grpc-preshared-key", SpiceDbKey)
+        .WithCommand("serve", "--grpc-preshared-key", SpiceDbKey, "--dispatch-cache-enabled=false", "--dispatch-cluster-cache-enabled=false")
         .WithAutoRemove(true)
         .WithCleanUp(true)
         .Build();

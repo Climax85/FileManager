@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { formatDateTimeMono } from "@/lib/list-helpers";
 
 export type SharingPanelProps = {
   resource: ShareableResource;
@@ -40,6 +41,7 @@ export function SharingPanel({ resource, organizationId, authorizationToken }: S
   const [subjectType, setSubjectType] = useState<GrantSubjectType>("User");
   const [subjectId, setSubjectId] = useState("");
   const [relation, setRelation] = useState<GrantRelation>("Viewer");
+  const [expiresAt, setExpiresAt] = useState("");
   const [confirmedOrganizationWide, setConfirmedOrganizationWide] = useState(false);
   const [showOrganizationWarning, setShowOrganizationWarning] = useState(false);
   const [revokeTarget, setRevokeTarget] = useState<ResourceGrant | null>(null);
@@ -95,6 +97,7 @@ export function SharingPanel({ resource, organizationId, authorizationToken }: S
         subjectId: organizationWide ? organizationId : subjectId.trim(),
         relation,
         confirmOrganizationWide: organizationWide && confirmedOrganizationWide,
+        expiresAt: relation !== "Manager" && expiresAt ? new Date(expiresAt).toISOString() : null,
       },
       atLeastAsFresh: token,
     });
@@ -106,6 +109,11 @@ export function SharingPanel({ resource, organizationId, authorizationToken }: S
     setShowOrganizationWarning(false);
     if (value === "Organization" && relation === "Manager") setRelation("Editor");
   };
+  const changeRelation = (value: GrantRelation) => {
+    setRelation(value);
+    if (value === "Manager") setExpiresAt("");
+  };
+
 
   return (
     <Card>
@@ -136,13 +144,31 @@ export function SharingPanel({ resource, organizationId, authorizationToken }: S
               id={`${id}-relation`}
               className="h-9 w-full rounded-md border border-[var(--color-border)] bg-transparent px-3 text-sm"
               value={relation}
-              onChange={(event) => setRelation(event.target.value as GrantRelation)}
+              onChange={(event) => changeRelation(event.target.value as GrantRelation)}
             >
               <option value="Viewer">Viewer — view and download</option>
               <option value="Editor">Editor — viewer plus content changes</option>
               {subjectType === "User" ? <option value="Manager">Manager — editor plus sharing and lifecycle</option> : null}
             </select>
           </div>
+          {relation === "Manager" ? (
+            <div className="flex items-center rounded-md border border-[var(--color-border)] p-3 text-sm text-[var(--color-muted-foreground)] md:col-span-2">
+              Manager grants are durable and do not expire.
+            </div>
+          ) : (
+            <div className="space-y-2 md:col-span-2">
+              <Label htmlFor={`${id}-expiration`}>Expiration (optional)</Label>
+              <Input
+                id={`${id}-expiration`}
+                type="datetime-local"
+                value={expiresAt}
+                onChange={(event) => setExpiresAt(event.target.value)}
+              />
+              <p className="text-sm text-[var(--color-muted-foreground)]">
+                Viewer and editor access ends automatically at this time. Revoke access earlier at any time.
+              </p>
+            </div>
+          )}
           {subjectType === "User" ? (
             <div className="space-y-2 md:col-span-2">
               <Label htmlFor={`${id}-subject-id`}>User ID</Label>
@@ -193,6 +219,9 @@ export function SharingPanel({ resource, organizationId, authorizationToken }: S
               <div>
                 <p className="font-medium">{grant.subjectType === "Organization" ? "All organization members" : grant.subjectId}</p>
                 <p className="text-[var(--color-muted-foreground)]">{grant.relation} · {grant.status}</p>
+                {grant.expiresAt ? (
+                  <p className="text-[var(--color-muted-foreground)]">Expires {formatDateTimeMono(grant.expiresAt)}</p>
+                ) : null}
               </div>
               <Button type="button" variant="outline" size="sm" onClick={() => setRevokeTarget(grant)}>
                 Revoke access
@@ -222,6 +251,7 @@ export function SharingPanel({ resource, organizationId, authorizationToken }: S
                   <span className="font-medium">{source.source}</span>
                   <span>{source.relation}</span>
                   <span className="text-[var(--color-muted-foreground)]">{source.resourceType} {source.resourceId}</span>
+                  {source.expiresAt ? <span>Access expires {formatDateTimeMono(source.expiresAt)}</span> : null}
                 </div>
               ))}
             </div>

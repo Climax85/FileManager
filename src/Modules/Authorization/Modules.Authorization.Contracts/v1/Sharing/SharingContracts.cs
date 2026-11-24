@@ -6,7 +6,8 @@ public sealed record CreateResourceGrantRequest(
     AuthorizationObjectType SubjectType,
     string SubjectId,
     AuthorizationRelation Relation,
-    bool ConfirmOrganizationWide = false);
+    bool ConfirmOrganizationWide = false,
+    DateTimeOffset? ExpiresAt = null);
 
 public sealed record CreateResourceGrantCommand(
     AuthorizationObjectType ResourceType,
@@ -15,7 +16,8 @@ public sealed record CreateResourceGrantCommand(
     string SubjectId,
     AuthorizationRelation Relation,
     bool ConfirmOrganizationWide,
-    string? AuthorizationToken) : ICommand<ResourceGrantResponse>;
+    string? AuthorizationToken,
+    DateTimeOffset? ExpiresAt = null) : ICommand<ResourceGrantResponse>;
 
 public sealed record RevokeResourceGrantCommand(
     Guid GrantId,
@@ -42,7 +44,8 @@ public sealed record ResourceGrantResponse(
     ResourceGrantStatus Status,
     string AuthorizationToken,
     DateTimeOffset CreatedAt,
-    DateTimeOffset? ConfirmedAt);
+    DateTimeOffset? ConfirmedAt,
+    DateTimeOffset? ExpiresAt);
 
 public sealed record ResourceGrantListResponse(
     IReadOnlyList<ResourceGrantResponse> Grants,
@@ -71,7 +74,8 @@ public sealed record EffectiveAccessSourceResponse(
     Guid ResourceId,
     AuthorizationRelation Relation,
     AuthorizationObjectType SubjectType,
-    string SubjectId);
+    string SubjectId,
+    DateTimeOffset? ExpiresAt);
 
 public sealed record EffectiveAccessResponse(
     AuthorizationObjectType ResourceType,

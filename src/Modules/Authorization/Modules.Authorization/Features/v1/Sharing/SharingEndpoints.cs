@@ -22,7 +22,7 @@ public static class CreateResourceGrantEndpoint
             {
                 ResourceGrantResponse grant = await mediator.Send(new CreateResourceGrantCommand(
                     resourceType, resourceId, request.SubjectType, request.SubjectId, request.Relation,
-                    request.ConfirmOrganizationWide, authorizationToken), cancellationToken);
+                    request.ConfirmOrganizationWide, authorizationToken, request.ExpiresAt), cancellationToken);
                 if (!string.IsNullOrWhiteSpace(grant.AuthorizationToken)) httpContext.Response.Headers["X-Authz-Token"] = grant.AuthorizationToken;
                 return Results.Ok(grant);
             })

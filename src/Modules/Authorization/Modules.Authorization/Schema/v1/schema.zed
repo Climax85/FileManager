@@ -1,4 +1,5 @@
 use typechecking
+use expiration
 
 definition user {}
 
@@ -23,10 +24,10 @@ definition organizational_unit {
 definition folder {
     relation organization: organization
     relation parent: folder
-    relation viewer: user | group#member | organization#member
-    relation viewer_unit: organizational_unit
-    relation editor: user | group#member | organization#member
-    relation editor_unit: organizational_unit
+    relation viewer: user with expiration | group#member with expiration | organization#member with expiration
+    relation viewer_unit: organizational_unit with expiration
+    relation editor: user with expiration | group#member with expiration | organization#member with expiration
+    relation editor_unit: organizational_unit with expiration
     relation manager: user
 
     permission view: user = organization->member & (viewer + viewer_unit->member + editor + editor_unit->member + manager + organization->admin + parent->view)
@@ -37,10 +38,10 @@ definition folder {
 definition file {
     relation organization: organization
     relation folder: folder
-    relation viewer: user | group#member | organization#member
-    relation viewer_unit: organizational_unit
-    relation editor: user | group#member | organization#member
-    relation editor_unit: organizational_unit
+    relation viewer: user with expiration | group#member with expiration | organization#member with expiration
+    relation viewer_unit: organizational_unit with expiration
+    relation editor: user with expiration | group#member with expiration | organization#member with expiration
+    relation editor_unit: organizational_unit with expiration
     relation manager: user
 
     permission view: user = organization->member & (viewer + viewer_unit->member + editor + editor_unit->member + manager + organization->admin + folder->view)
