@@ -35,6 +35,7 @@ public sealed class FileAssetConfiguration : IEntityTypeConfiguration<FileAsset>
         builder.Property(x => x.IsDeleted).IsRequired();
         builder.Property(x => x.DeletedOnUtc);
         builder.Property(x => x.DeletedBy).HasMaxLength(64);
+        builder.Property(x => x.DeletionId);
 
         // Schema-per-tenant (BaseDbContext) makes per-tenant narrowing implicit, so only an
         // Owner index is needed (not the row-level (TenantId, OwnerType, OwnerId)).

@@ -22,7 +22,7 @@ public sealed class AuthorizedFolderReader(
     {
         OrganizationId organizationId = CurrentOrganization();
         Folder root = await db.Folders.AsNoTracking()
-            .SingleOrDefaultAsync(x => x.OrganizationId == organizationId && x.IsRoot, cancellationToken)
+            .SingleOrDefaultAsync(x => x.OrganizationId == organizationId && x.IsRoot && !x.IsDeleted, cancellationToken)
             .ConfigureAwait(false)
             ?? throw new NotFoundException("organization root not found");
         return await AuthorizeAsync(root, requestedToken, true, cancellationToken).ConfigureAwait(false);
@@ -35,7 +35,7 @@ public sealed class AuthorizedFolderReader(
     {
         OrganizationId organizationId = CurrentOrganization();
         Folder folder = await db.Folders.AsNoTracking()
-            .SingleOrDefaultAsync(x => x.Id == folderId && x.OrganizationId == organizationId, cancellationToken)
+            .SingleOrDefaultAsync(x => x.Id == folderId && x.OrganizationId == organizationId && !x.IsDeleted, cancellationToken)
             .ConfigureAwait(false)
             ?? throw new NotFoundException("folder not found");
         return await AuthorizeAsync(folder, requestedToken, true, cancellationToken).ConfigureAwait(false);
@@ -50,7 +50,7 @@ public sealed class AuthorizedFolderReader(
     {
         OrganizationId organizationId = CurrentOrganization();
         Folder folder = await db.Folders.AsNoTracking()
-            .SingleOrDefaultAsync(x => x.Id == folderId && x.OrganizationId == organizationId, cancellationToken)
+            .SingleOrDefaultAsync(x => x.Id == folderId && x.OrganizationId == organizationId && !x.IsDeleted, cancellationToken)
             .ConfigureAwait(false)
             ?? throw new NotFoundException("folder not found");
         OrganizationRootResponse parent = await AuthorizeAsync(folder, requestedToken, false, cancellationToken).ConfigureAwait(false);
@@ -81,7 +81,7 @@ public sealed class AuthorizedFolderReader(
         CancellationToken cancellationToken)
     {
         IQueryable<Folder> query = db.Folders.AsNoTracking()
-            .Where(x => x.ParentId == parentId && !x.IsRoot
+            .Where(x => x.ParentId == parentId && !x.IsRoot && !x.IsDeleted
                 && db.RelationshipSyncs.Any(sync => sync.OperationId == x.SynchronizationId
                     && sync.Status == RelationshipSynchronizationStatus.Confirmed));
         if (cursor is not null)
@@ -158,6 +158,18 @@ public sealed class AuthorizedFolderReader(
             responseToken = edit.CheckedAt ?? responseToken;
         }
 
+        bool canManage = false;
+        if (includeEdit)
+        {
+            PermissionCheckResult manage = await permissionChecker.CheckAsync(new PermissionCheck(
+                userId,
+                AuthorizationObjects.For(folder.Id),
+                AuthorizationPermission.Manage,
+                AuthorizationConsistency.AtLeastAsFresh(responseToken)), cancellationToken).ConfigureAwait(false);
+            canManage = manage.IsAllowed;
+            responseToken = manage.CheckedAt ?? responseToken;
+        }
+
         return new OrganizationRootResponse(
             folder.Id.Value,
             folder.OrganizationId.Value,
@@ -166,7 +178,8 @@ public sealed class AuthorizedFolderReader(
             folder.CreatedAt,
             responseToken.Value,
             folder.ParentId?.Value,
-            canEdit);
+            canEdit,
+            canManage);
     }
 
     private OrganizationId CurrentOrganization()

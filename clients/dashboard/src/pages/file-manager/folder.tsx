@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FolderOpen } from "lucide-react";
-import { Link, useParams } from "react-router-dom";
+import { FolderOpen, Trash2 } from "lucide-react";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import {
   createFolder,
+  deleteOrganizationFolder,
   listFolderChildren,
   openOrganizationFolder,
   renameFolder,
@@ -16,6 +17,7 @@ import { Input } from "@/components/ui/input";
 
 export function OrganizationFolderPage() {
   const { folderId = "" } = useParams();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [newFolderName, setNewFolderName] = useState("");
   const [rename, setRename] = useState(false);
@@ -50,6 +52,16 @@ export function OrganizationFolderPage() {
     },
     onError: () => toast.error("Folder rename failed"),
   });
+  const deleteMutation = useMutation({
+    mutationFn: deleteOrganizationFolder,
+    onSuccess: async () => {
+      toast.success("Folder moved to trash");
+      await queryClient.invalidateQueries({ queryKey: ["authorization", "folders"] });
+      await queryClient.invalidateQueries({ queryKey: ["authorization", "trash"] });
+      await navigate(folder?.parentId ? `/file-manager/folders/${folder.parentId}` : "/file-manager");
+    },
+    onError: () => toast.error("Folder deletion failed"),
+  });
   const children = childrenQuery.data?.pages.flatMap((page) => page.items) ?? [];
 
   function submitCreate() {
@@ -64,7 +76,10 @@ export function OrganizationFolderPage() {
 
   return (
     <div className="space-y-6">
-      <Link to="/file-manager" className="text-sm text-[var(--color-primary)]">← File Manager</Link>
+      <div className="flex items-center justify-between gap-4">
+        <Link to="/file-manager" className="text-sm text-[var(--color-primary)]">← File Manager</Link>
+        <Link to="/file-manager/trash" className="inline-flex items-center gap-2 text-sm text-[var(--color-primary)]"><Trash2 className="size-4" /> Trash</Link>
+      </div>
       {folderQuery.isPending ? <p>Opening folder…</p> : null}
       {folderQuery.isError ? (
         <Card>
@@ -80,6 +95,11 @@ export function OrganizationFolderPage() {
               <h1 className="font-display text-2xl font-semibold">{folder.name}</h1>
               {folder.isRoot ? <p className="text-sm text-[var(--color-muted-foreground)]">Organization root folder</p> : null}
             </div>
+            {folderQuery.data.canManage && !folderQuery.data.isRoot ? (
+              <Button variant="destructive" onClick={() => deleteMutation.mutate(folderId)} disabled={deleteMutation.isPending}>
+                <Trash2 className="size-4" /> Delete folder
+              </Button>
+            ) : null}
           </div>
           {folder.canEdit ? (
             <div className="flex flex-wrap items-end gap-2">

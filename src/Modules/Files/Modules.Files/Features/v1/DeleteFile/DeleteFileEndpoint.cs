@@ -18,6 +18,6 @@ public static class DeleteFileEndpoint
                     return Results.NoContent();
                 })
             .WithName("DeleteFile")
-            .WithSummary("Soft-delete a file; bytes purged after retention window")
+            .WithSummary("Soft-delete a file; File Manager trash is purged only explicitly after retention")
             .RequirePermission(FilesPermissions.DeleteOwn);
 }

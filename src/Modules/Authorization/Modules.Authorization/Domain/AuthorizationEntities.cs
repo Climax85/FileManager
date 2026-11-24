@@ -51,6 +51,10 @@ public sealed class Folder
     public bool IsRoot { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public Guid? SynchronizationId { get; private set; }
+    public bool IsDeleted { get; private set; }
+    public DateTimeOffset? DeletedOnUtc { get; private set; }
+    public string? DeletedBy { get; private set; }
+    public Guid? DeletionId { get; private set; }
 
     public static Folder CreateRoot(OrganizationId organizationId, DateTimeOffset createdAt, Guid synchronizationId) =>
         new(FolderId.New(), organizationId, $"{organizationId.Value} files", true, createdAt, synchronizationId);
@@ -70,6 +74,25 @@ public sealed class Folder
         Name = name.Trim();
     }
 
+    public void SoftDelete(string deletedBy, DateTimeOffset deletedAt, Guid deletionId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(deletedBy);
+        if (IsRoot) throw new InvalidOperationException("The organization root cannot be deleted.");
+        if (IsDeleted) return;
+        IsDeleted = true;
+        DeletedBy = deletedBy;
+        DeletedOnUtc = deletedAt;
+        DeletionId = deletionId;
+    }
+
+    public void Restore()
+    {
+        IsDeleted = false;
+        DeletedBy = null;
+        DeletedOnUtc = null;
+        DeletionId = null;
+    }
+
     public void ChangeParent(Folder parent)
     {
         ArgumentNullException.ThrowIfNull(parent);
@@ -79,6 +102,40 @@ public sealed class Folder
         }
 
         ParentId = parent.Id;
+    }
+}
+
+public sealed class OrganizationTrashRetention
+{
+    public const int DefaultRetentionDays = 30;
+    public const int MaximumRetentionDays = 3650;
+
+    private OrganizationTrashRetention() { }
+
+    private OrganizationTrashRetention(OrganizationId organizationId, int retentionDays)
+    {
+        OrganizationId = organizationId;
+        RetentionDays = retentionDays;
+    }
+
+    public OrganizationId OrganizationId { get; private set; }
+    public int RetentionDays { get; private set; }
+    public DateTimeOffset? UpdatedAt { get; private set; }
+    public string? UpdatedBy { get; private set; }
+
+    public static OrganizationTrashRetention CreateDefault(OrganizationId organizationId) =>
+        new(organizationId, DefaultRetentionDays);
+
+    public void Update(int retentionDays, string? updatedBy = null, DateTimeOffset? updatedAt = null)
+    {
+        if (retentionDays is < 1 or > MaximumRetentionDays)
+        {
+            throw new ArgumentOutOfRangeException(nameof(retentionDays), "Trash retention must be between 1 and 3650 days.");
+        }
+
+        RetentionDays = retentionDays;
+        UpdatedBy = updatedBy;
+        UpdatedAt = updatedAt;
     }
 }
 

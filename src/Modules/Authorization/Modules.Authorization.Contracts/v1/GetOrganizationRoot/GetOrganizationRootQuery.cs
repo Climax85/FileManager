@@ -12,4 +12,5 @@ public sealed record OrganizationRootResponse(
     DateTimeOffset CreatedAt,
     string AuthorizationToken,
     Guid? ParentId = null,
-    bool CanEdit = false);
+    bool CanEdit = false,
+    bool CanManage = false);
