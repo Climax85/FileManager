@@ -20,6 +20,7 @@ export type ResourceGrant = {
   authorizationToken: string;
   createdAt: string;
   confirmedAt: string | null;
+  expiresAt: string | null;
 };
 
 export type EffectiveAccessSource = {
@@ -30,6 +31,7 @@ export type EffectiveAccessSource = {
   relation: GrantRelation;
   subjectType: GrantSubjectType;
   subjectId: string;
+  expiresAt: string | null;
 };
 
 export type EffectiveAccess = {
@@ -46,6 +48,7 @@ export type CreateGrantInput = {
   subjectId: string;
   relation: GrantRelation;
   confirmOrganizationWide: boolean;
+  expiresAt: string | null;
 };
 
 function resourcePath(resource: ShareableResource, suffix: string): string {

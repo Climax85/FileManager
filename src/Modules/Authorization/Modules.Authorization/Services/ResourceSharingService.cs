@@ -35,12 +35,26 @@ public sealed class ResourceSharingService(
         AuthorizationObject resource = Resource(command.ResourceType, command.ResourceId);
         AuthorizationSubject subject = await SubjectAsync(context.OrganizationId, command, cancellationToken).ConfigureAwait(false);
         PermissionCheckResult manager = await RequireManagerAsync(context, resource, command.AuthorizationToken, cancellationToken).ConfigureAwait(false);
+        DateTimeOffset now = timeProvider.GetUtcNow();
+        DateTimeOffset? expiresAt = command.ExpiresAt?.ToUniversalTime();
+        if (expiresAt is not null && command.Relation == AuthorizationRelation.Manager)
+        {
+            throw new CustomException("Manager grants are durable and cannot expire.", [], HttpStatusCode.BadRequest);
+        }
+        if (expiresAt <= now)
+        {
+            throw new CustomException("Grant expiration must be in the future.", [], HttpStatusCode.BadRequest);
+        }
 
         ResourceGrant? existing = await db.ResourceGrants.SingleOrDefaultAsync(x =>
             x.ResourceType == resource.Type && x.ResourceId == command.ResourceId &&
             x.SubjectType == subject.Object.Type && x.SubjectId == subject.Object.ObjectId &&
             x.SubjectRelation == subject.OptionalRelation && x.Relation == command.Relation &&
             x.Status != ResourceGrantStatus.Revoked, cancellationToken).ConfigureAwait(false);
+        if (existing is not null && existing.ExpiresAt != expiresAt)
+        {
+            throw new CustomException("A grant already exists with a different expiration.", [], HttpStatusCode.Conflict);
+        }
         if (existing?.Status == ResourceGrantStatus.Active)
         {
             return Response(existing, existing.ZedToken ?? Token(manager, command.AuthorizationToken));
@@ -58,11 +72,9 @@ public sealed class ResourceSharingService(
             await ReconcileGroupAsync(context.OrganizationId, subject.Object, cancellationToken).ConfigureAwait(false);
         }
 
-
         Guid operationId = Guid.CreateVersion7();
-        DateTimeOffset now = timeProvider.GetUtcNow();
         var grant = ResourceGrant.CreatePending(
-            Guid.CreateVersion7(), operationId, context.OrganizationId, resource, subject, command.Relation, now);
+            Guid.CreateVersion7(), operationId, context.OrganizationId, resource, subject, command.Relation, now, expiresAt);
         var sync = RelationshipSynchronization.Pending(operationId, context.OrganizationId);
         RelationshipMutation mutation = grant.GrantMutation();
         await PersistMutationAsync(grant, sync, mutation, true, cancellationToken).ConfigureAwait(false);
@@ -157,6 +169,7 @@ public sealed class ResourceSharingService(
         }
 
         IReadOnlyList<AuthorizationObject> lineage = await lineageReader.ReadAsync(resource, context.OrganizationId, requestedToken, cancellationToken).ConfigureAwait(false);
+        DateTimeOffset now = timeProvider.GetUtcNow();
         IReadOnlyList<GroupId> groupIds = access == EffectiveAccessLevel.None
             ? []
             : await groupReader.GetGroupIdsAsync(subjectId, cancellationToken).ConfigureAwait(false);
@@ -164,6 +177,7 @@ public sealed class ResourceSharingService(
         Guid[] resourceIds = [.. lineage.Select(x => Guid.Parse(x.ObjectId))];
         List<ResourceGrant> grants = access == EffectiveAccessLevel.None ? [] : await db.ResourceGrants.AsNoTracking()
             .Where(x => resourceIds.Contains(x.ResourceId) && x.Status == ResourceGrantStatus.Active &&
+                (x.ExpiresAt == null || x.ExpiresAt > now) &&
                 ((x.SubjectType == AuthorizationObjectType.User && x.SubjectId == subjectId.Value) ||
                  (x.SubjectType == AuthorizationObjectType.Group && groupSubjectIds.Contains(x.SubjectId)) ||
                  (x.SubjectType == AuthorizationObjectType.Organization && x.SubjectId == context.OrganizationId.Value)))
@@ -185,7 +199,7 @@ public sealed class ResourceSharingService(
                 source = sameResource ? EffectiveAccessSourceKind.Direct : EffectiveAccessSourceKind.Inherited;
             }
             return new EffectiveAccessSourceResponse(
-                grant.Id, source, grant.ResourceType, grant.ResourceId, grant.Relation, grant.SubjectType, grant.SubjectId);
+                grant.Id, source, grant.ResourceType, grant.ResourceId, grant.Relation, grant.SubjectType, grant.SubjectId, grant.ExpiresAt);
         })];
 
         string token = requestedToken?.Value ?? manage.CheckedAt?.Value ?? edit.CheckedAt?.Value ?? view.CheckedAt?.Value
@@ -420,6 +434,7 @@ public sealed class ResourceSharingService(
                 ["grantId"] = grant?.Id,
                 ["operationId"] = grant?.OperationId,
                 ["relation"] = grant?.Relation.ToString(),
+                ["expiresAt"] = grant?.ExpiresAt,
             }, source: "Authorization", ct: cancellationToken);
 
     private static AuthorizationObject Resource(AuthorizationObjectType type, Guid id)
@@ -433,7 +448,7 @@ public sealed class ResourceSharingService(
 
     private static ResourceGrantResponse Response(ResourceGrant grant, string token) =>
         new(grant.Id, grant.ResourceType, grant.ResourceId, grant.SubjectType, grant.SubjectId,
-            grant.Relation, grant.Status, token, grant.CreatedAt, grant.ConfirmedAt);
+            grant.Relation, grant.Status, token, grant.CreatedAt, grant.ConfirmedAt, grant.ExpiresAt);
 
     private static AuthorizationToken? TokenOrNull(string? token) =>
         string.IsNullOrWhiteSpace(token) ? null : new AuthorizationToken(token);

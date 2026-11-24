@@ -26,6 +26,7 @@ partial class AuthorizationDbContextModelSnapshot : ModelSnapshot
             b.Property<Guid>("Id").HasColumnType("uuid");
             b.Property<DateTimeOffset?>("ConfirmedAt").HasColumnType("timestamp with time zone");
             b.Property<DateTimeOffset>("CreatedAt").HasColumnType("timestamp with time zone");
+            b.Property<DateTimeOffset?>("ExpiresAt").HasColumnType("timestamp with time zone");
             b.Property<string>("LastError").HasMaxLength(2048).HasColumnType("character varying(2048)");
             b.Property<Guid>("OperationId").HasColumnType("uuid");
             b.Property<string>("OrganizationId").IsRequired().HasMaxLength(64).HasColumnType("character varying(64)");
