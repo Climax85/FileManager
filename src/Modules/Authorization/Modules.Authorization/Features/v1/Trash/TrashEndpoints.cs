@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Routing;
 
 namespace FSH.Modules.Authorization.Features.v1.Trash;
 
-public static class TrashEndpoints
+public static class DeleteFolderEndpoint
 {
     internal static RouteHandlerBuilder MapDeleteFolderEndpoint(this IEndpointRouteBuilder endpoints) =>
         endpoints.MapDelete("/folders/{id:guid}", async (
