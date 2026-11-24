@@ -59,10 +59,30 @@ partial class AuthorizationDbContextModelSnapshot : ModelSnapshot
             b.HasAnnotation("Finbuckle:MultiTenant", true);
         });
 
+        modelBuilder.Entity("FSH.Modules.Authorization.Domain.OrganizationTrashRetention", b =>
+        {
+            b.Property<string>("OrganizationId").HasMaxLength(64).HasColumnType("character varying(64)");
+            b.Property<int>("RetentionDays").HasColumnType("integer");
+            b.Property<string>("TenantId").IsRequired().HasColumnType("text");
+            b.Property<DateTimeOffset?>("UpdatedAt").HasColumnType("timestamp with time zone");
+            b.Property<string>("UpdatedBy").HasMaxLength(64).HasColumnType("character varying(64)");
+            b.HasKey("OrganizationId");
+            b.HasIndex("OrganizationId", "RetentionDays");
+            b.ToTable("OrganizationTrashRetentions", "authorization", table =>
+            {
+                table.HasCheckConstraint("CK_OrganizationTrashRetentions_Days", "\"RetentionDays\" >= 1 AND \"RetentionDays\" <= 3650");
+            });
+            b.HasAnnotation("Finbuckle:MultiTenant", true);
+        });
+
         modelBuilder.Entity("FSH.Modules.Authorization.Domain.Folder", b =>
         {
             b.Property<Guid>("Id").HasColumnType("uuid");
             b.Property<DateTimeOffset>("CreatedAt").HasColumnType("timestamp with time zone");
+            b.Property<string>("DeletedBy").HasMaxLength(64).HasColumnType("character varying(64)");
+            b.Property<DateTimeOffset?>("DeletedOnUtc").HasColumnType("timestamp with time zone");
+            b.Property<Guid?>("DeletionId").HasColumnType("uuid");
+            b.Property<bool>("IsDeleted").HasColumnType("boolean");
             b.Property<bool>("IsRoot").HasColumnType("boolean");
             b.Property<string>("Name").IsRequired().HasMaxLength(256).HasColumnType("character varying(256)");
             b.Property<string>("OrganizationId").IsRequired().HasMaxLength(64).HasColumnType("character varying(64)");

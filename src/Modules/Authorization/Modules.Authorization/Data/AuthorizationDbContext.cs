@@ -24,6 +24,7 @@ public sealed class AuthorizationDbContext(
     public DbSet<Folder> Folders => Set<Folder>();
     public DbSet<RelationshipSynchronization> RelationshipSyncs => Set<RelationshipSynchronization>();
     public DbSet<ResourceGrant> ResourceGrants => Set<ResourceGrant>();
+    public DbSet<OrganizationTrashRetention> OrganizationTrashRetentions => Set<OrganizationTrashRetention>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
     public DbSet<InboxMessage> InboxMessages => Set<InboxMessage>();
 

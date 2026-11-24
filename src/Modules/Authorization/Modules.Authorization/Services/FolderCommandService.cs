@@ -69,8 +69,7 @@ public sealed class FolderCommandService(
         AuthorizationToken authorizedAt = await authorization.RequireAsync(
             folderId, AuthorizationPermission.Edit, requestedToken, cancellationToken).ConfigureAwait(false);
         Folder folder = await db.Folders
-            .SingleOrDefaultAsync(x => x.Id == folderId && x.OrganizationId == organizationId, cancellationToken)
-            .ConfigureAwait(false)
+            .SingleOrDefaultAsync(x => x.Id == folderId && x.OrganizationId == organizationId && !x.IsDeleted, cancellationToken)
             ?? throw new NotFoundException("folder not found");
         folder.Rename(name);
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);

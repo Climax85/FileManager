@@ -1,4 +1,4 @@
-﻿using System.Text.Json.Serialization;
+using System.Text.Json.Serialization;
 
 namespace FSH.Modules.Auditing.Contracts;
 
@@ -49,7 +49,11 @@ public enum SecurityAction
     FileDownloadDenied = 13,
     ResourceGranted = 14,
     ResourceRevoked = 15,
-    ResourceMoved = 16
+    ResourceMoved = 16,
+    ResourceDeleted = 17,
+    ResourceRestored = 18,
+    ResourcePurged = 19,
+    TrashRetentionChanged = 20
 }
 
 /// <summary>
