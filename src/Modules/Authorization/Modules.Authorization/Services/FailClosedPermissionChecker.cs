@@ -63,21 +63,29 @@ public sealed class FailClosedPermissionChecker(
                 (x.Status == ResourceGrantStatus.Pending || x.Status == ResourceGrantStatus.RevocationPending))
             .Select(x => new { x.SubjectType, x.SubjectId })
             .ToListAsync(cancellationToken).ConfigureAwait(false);
-        if (pendingSubjects.Count == 0) return result;
-        if (pendingSubjects.Any(x =>
-                (x.SubjectType == AuthorizationObjectType.User && x.SubjectId == result.Request.Subject.Value) ||
-                (x.SubjectType == AuthorizationObjectType.Organization && x.SubjectId == tenant)))
-        {
-            return Deny(result);
-        }
-
+        bool hasUnconfirmedMutation = pendingSubjects.Any(x =>
+            (x.SubjectType == AuthorizationObjectType.User && x.SubjectId == result.Request.Subject.Value) ||
+            (x.SubjectType == AuthorizationObjectType.Organization && x.SubjectId == tenant));
         string[] unitGrantIds = [.. pendingSubjects
             .Where(x => x.SubjectType == AuthorizationObjectType.OrganizationalUnit)
             .Select(x => x.SubjectId)];
-        if (unitGrantIds.Length == 0) return result;
-        IReadOnlyList<string> memberUnitIds = await unitHierarchy.GetUnitIdsForMemberAsync(
-            organizationId, result.Request.Subject, cancellationToken).ConfigureAwait(false);
-        return memberUnitIds.Any(unitGrantIds.Contains) ? Deny(result) : result;
+        if (!hasUnconfirmedMutation && unitGrantIds.Length > 0)
+        {
+            IReadOnlyList<string> memberUnitIds = await unitHierarchy.GetUnitIdsForMemberAsync(
+                organizationId, result.Request.Subject, cancellationToken).ConfigureAwait(false);
+            hasUnconfirmedMutation = memberUnitIds.Any(unitGrantIds.Contains);
+        }
+
+        FolderId[] folderIds = [.. lineage
+            .Where(x => x.Type == AuthorizationObjectType.Folder)
+            .Select(x => new FolderId(Guid.Parse(x.ObjectId)))];
+        bool hasUnconfirmedFolderMove = await db.Folders.AsNoTracking()
+            .Where(folder => folderIds.Contains(folder.Id))
+            .Join(db.RelationshipSyncs.AsNoTracking(), folder => folder.SynchronizationId, sync => sync.OperationId,
+                (_, sync) => sync)
+            .AnyAsync(sync => sync.Status != RelationshipSynchronizationStatus.Confirmed, cancellationToken)
+            .ConfigureAwait(false);
+        return hasUnconfirmedMutation || hasUnconfirmedFolderMove ? Deny(result) : result;
     }
 
     private static PermissionCheckResult Deny(PermissionCheckResult result) =>
