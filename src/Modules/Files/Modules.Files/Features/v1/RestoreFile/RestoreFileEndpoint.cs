@@ -18,6 +18,6 @@ public static class RestoreFileEndpoint
                     return Results.NoContent();
                 })
             .WithName("RestoreFile")
-            .WithSummary("Restore a soft-deleted file from trash (admin)")
+            .WithSummary("Restore a soft-deleted file from trash with its grants intact")
             .RequirePermission(FilesPermissions.Restore);
 }

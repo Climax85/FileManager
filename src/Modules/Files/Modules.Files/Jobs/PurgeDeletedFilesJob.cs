@@ -10,8 +10,8 @@ using Microsoft.Extensions.Options;
 namespace FSH.Modules.Files.Jobs;
 
 /// <summary>
-/// Daily purge of soft-deleted FileAsset rows past the retention window. Hard-deletes the row,
-/// removes the bytes from storage, and refunds the quota (the bytes were debited at finalize time).
+/// Daily purge of soft-deleted specialized-module FileAsset rows past the retention window.
+/// File Manager trash is never purged automatically; organization administrators purge it explicitly.
 /// </summary>
 public sealed class PurgeDeletedFilesJob(
     FilesDbContext db,
@@ -26,7 +26,8 @@ public sealed class PurgeDeletedFilesJob(
         var cutoff = DateTimeOffset.UtcNow.AddDays(-options.Value.SoftDeleteRetentionDays);
         var candidates = await db.FileAssets
             .IgnoreQueryFilters()
-            .Where(f => f.IsDeleted && f.DeletedOnUtc != null && f.DeletedOnUtc < cutoff)
+            .Where(f => f.IsDeleted && f.OwnerType != "MyFiles" && f.OwnerType != "User"
+                && f.DeletedOnUtc != null && f.DeletedOnUtc < cutoff)
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 

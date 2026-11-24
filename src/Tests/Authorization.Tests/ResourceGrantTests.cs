@@ -49,6 +49,47 @@ public sealed class ResourceGrantTests
         grant.IsEffective.ShouldBeFalse();
     }
 
+    [Theory]
+    [InlineData(AuthorizationRelation.Viewer)]
+    [InlineData(AuthorizationRelation.Editor)]
+    public void TemporaryGrant_PreservesExpirationInProviderMutation(AuthorizationRelation relation)
+    {
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        DateTimeOffset expiresAt = now.AddHours(1);
+
+        ResourceGrant grant = ResourceGrant.CreatePending(
+            Guid.CreateVersion7(), Guid.CreateVersion7(), Organization, Resource, Subject,
+            relation, now, expiresAt);
+
+        grant.ExpiresAt.ShouldBe(expiresAt);
+        grant.GrantMutation().ExpiresAt.ShouldBe(expiresAt);
+    }
+
+    [Fact]
+    public void ManagerGrant_RejectsExpiration()
+    {
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+
+        Action act = () => ResourceGrant.CreatePending(
+            Guid.CreateVersion7(), Guid.CreateVersion7(), Organization, Resource, Subject,
+            AuthorizationRelation.Manager, now, now.AddHours(1));
+
+        act.ShouldThrow<ArgumentException>();
+    }
+
+    [Fact]
+    public void TemporaryGrant_RejectsExpirationAtOrBeforeCreation()
+    {
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+
+        Action act = () => ResourceGrant.CreatePending(
+            Guid.CreateVersion7(), Guid.CreateVersion7(), Organization, Resource, Subject,
+            AuthorizationRelation.Viewer, now, now);
+
+        act.ShouldThrow<ArgumentException>();
+    }
+
+
     [Fact]
     public void FailedProviderWrite_RestoresPendingFailClosedState()
     {

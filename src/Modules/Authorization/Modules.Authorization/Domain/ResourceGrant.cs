@@ -13,7 +13,8 @@ public sealed class ResourceGrant
         AuthorizationObject resource,
         AuthorizationSubject subject,
         AuthorizationRelation relation,
-        DateTimeOffset createdAt)
+        DateTimeOffset createdAt,
+        DateTimeOffset? expiresAt)
     {
         if (resource.Type is not (AuthorizationObjectType.Folder or AuthorizationObjectType.File))
         {
@@ -23,6 +24,15 @@ public sealed class ResourceGrant
         {
             throw new ArgumentException("Only viewer, editor, and manager relations are shareable.", nameof(relation));
         }
+        if (expiresAt is not null && relation == AuthorizationRelation.Manager)
+        {
+            throw new ArgumentException("Manager grants are durable and cannot expire.", nameof(expiresAt));
+        }
+        if (expiresAt <= createdAt)
+        {
+            throw new ArgumentException("Grant expiration must be later than its creation time.", nameof(expiresAt));
+        }
+
         if (!Guid.TryParse(resource.ObjectId, out Guid resourceId))
         {
             throw new ArgumentException("A shareable resource must have a GUID identifier.", nameof(resource));
@@ -38,6 +48,7 @@ public sealed class ResourceGrant
         SubjectRelation = subject.OptionalRelation;
         Relation = relation;
         CreatedAt = createdAt;
+        ExpiresAt = expiresAt?.ToUniversalTime();
         Status = ResourceGrantStatus.Pending;
     }
 
@@ -55,6 +66,7 @@ public sealed class ResourceGrant
     public string? LastError { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset? ConfirmedAt { get; private set; }
+    public DateTimeOffset? ExpiresAt { get; private set; }
     public bool IsEffective => Status == ResourceGrantStatus.Active;
 
     public static ResourceGrant CreatePending(
@@ -64,11 +76,12 @@ public sealed class ResourceGrant
         AuthorizationObject resource,
         AuthorizationSubject subject,
         AuthorizationRelation relation,
-        DateTimeOffset createdAt)
+        DateTimeOffset createdAt,
+        DateTimeOffset? expiresAt = null)
     {
         ArgumentNullException.ThrowIfNull(resource);
         ArgumentNullException.ThrowIfNull(subject);
-        return new ResourceGrant(id, operationId, organizationId, resource, subject, relation, createdAt);
+        return new ResourceGrant(id, operationId, organizationId, resource, subject, relation, createdAt, expiresAt);
     }
 
     public AuthorizationObject Resource() => new(ResourceType, ResourceId.ToString("D"));
@@ -76,7 +89,7 @@ public sealed class ResourceGrant
     public AuthorizationSubject Subject() => new(
         new AuthorizationObject(SubjectType, SubjectId), SubjectRelation);
 
-    public RelationshipMutation GrantMutation() => RelationshipMutation.Touch(Resource(), ProviderRelation(), Subject());
+    public RelationshipMutation GrantMutation() => RelationshipMutation.Touch(Resource(), ProviderRelation(), Subject(), ExpiresAt);
 
     public RelationshipMutation RevocationMutation() => RelationshipMutation.Delete(Resource(), ProviderRelation(), Subject());
 

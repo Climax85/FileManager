@@ -22,6 +22,7 @@ public sealed class ResourceGrantConfiguration : IEntityTypeConfiguration<Resour
         builder.Property(x => x.SubjectRelation).HasConversion<string>().HasMaxLength(32);
         builder.Property(x => x.Relation).HasConversion<string>().HasMaxLength(32);
         builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(32);
+        builder.Property(x => x.ExpiresAt);
         builder.Property(x => x.ZedToken).HasMaxLength(1024);
         builder.Property(x => x.LastError).HasMaxLength(2048);
         builder.HasIndex(x => x.OperationId).IsUnique();

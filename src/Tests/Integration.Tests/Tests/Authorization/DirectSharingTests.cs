@@ -108,12 +108,13 @@ public sealed class DirectSharingTests
     }
 
     [Fact]
-    public async Task RevocationDeniesImmediately_AndViewerCannotRevoke()
+    public async Task ExpiringGrant_CanBeRevokedBeforeExpiration_AndViewerCannotRevoke()
     {
         using var admin = await _auth.CreateRootAdminClientAsync();
         RootResult root = await GetRootAsync(admin);
         TestUser viewer = await RegisterUserAsync(admin, "revoke");
-        GrantResult grant = await GrantAsync(admin, root, viewer.Id, "Viewer");
+        DateTimeOffset expiresAt = DateTimeOffset.UtcNow.AddHours(1);
+        GrantResult grant = await GrantAsync(admin, root, viewer.Id, "Viewer", expiresAt);
         using var viewerClient = await _auth.CreateAuthenticatedClientAsync(viewer.Email, TestConstants.DefaultPassword);
 
         using HttpResponseMessage denied = await viewerClient.DeleteAsync($"{BasePath}/grants/{grant.Id}");
@@ -129,6 +130,15 @@ public sealed class DirectSharingTests
         EffectiveAccessResult effective = await GetEffectiveAccessAsync(admin, root, viewer.Id, revocation.AuthorizationToken);
         effective.Access.ShouldBe(EffectiveAccessLevel.None);
         effective.Sources.ShouldBeEmpty();
+
+        using var scope = _factory.Services.CreateScope();
+        await AuthorizationTestData.UseRootTenantAsync(scope);
+        var reader = scope.ServiceProvider.GetRequiredService<IRelationshipReader>();
+        AuthorizationRelationshipPage relationships = await reader.ReadAsync(new RelationshipQuery(
+            AuthorizationObjectType.Folder, root.Id.ToString(), AuthorizationRelation.Viewer,
+            AuthorizationSubjects.For(new UserId(viewer.Id)),
+            Consistency: AuthorizationConsistency.AtLeastAsFresh(new AuthorizationToken(revocation.AuthorizationToken))));
+        relationships.Relationships.ShouldBeEmpty();
     }
 
     [Fact]
@@ -162,6 +172,73 @@ public sealed class DirectSharingTests
         denied.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
     }
 
+    [Theory]
+    [InlineData("Viewer", AuthorizationPermission.View)]
+    [InlineData("Editor", AuthorizationPermission.Edit)]
+    public async Task ViewerAndEditorGrants_UseNativeExpiration_AndDenyAfterExpiry(
+        string relation,
+        AuthorizationPermission permission)
+    {
+        using var admin = await _auth.CreateRootAdminClientAsync();
+        RootResult root = await GetRootAsync(admin);
+        TestUser member = await RegisterUserAsync(admin, $"expiring{relation}");
+        DateTimeOffset expiresAt = DateTimeOffset.UtcNow.AddSeconds(10);
+
+        GrantResult grant = await GrantAsync(admin, root, member.Id, relation, expiresAt);
+        grant.ExpiresAt.ShouldBe(expiresAt);
+
+        using var scope = _factory.Services.CreateScope();
+        await AuthorizationTestData.UseRootTenantAsync(scope);
+        var reader = scope.ServiceProvider.GetRequiredService<IRelationshipReader>();
+        AuthorizationRelationshipPage stored = await reader.ReadAsync(new RelationshipQuery(
+            AuthorizationObjectType.Folder, root.Id.ToString(), Enum.Parse<AuthorizationRelation>(relation),
+            AuthorizationSubjects.For(new UserId(member.Id)),
+            Consistency: AuthorizationConsistency.AtLeastAsFresh(new AuthorizationToken(grant.AuthorizationToken))));
+        stored.Relationships.Single().ExpiresAt.ShouldBe(expiresAt);
+
+        var checker = scope.ServiceProvider.GetRequiredService<IPermissionChecker>();
+        PermissionCheck check = new(
+            new UserId(member.Id), AuthorizationObjects.For(new FolderId(root.Id)), permission,
+            AuthorizationConsistency.AtLeastAsFresh(new AuthorizationToken(grant.AuthorizationToken)));
+        PermissionCheckResult beforeExpiry = await checker.CheckAsync(check);
+        beforeExpiry.IsAllowed.ShouldBeTrue();
+
+        EffectiveAccessResult effective = await GetEffectiveAccessAsync(admin, root, member.Id, grant.AuthorizationToken);
+        effective.Access.ShouldBe(Enum.Parse<EffectiveAccessLevel>(relation));
+        EffectiveAccessSourceResult source = effective.Sources.Single(x => x.GrantId == grant.Id);
+        source.ExpiresAt.HasValue.ShouldBeTrue();
+        Math.Abs((source.ExpiresAt.Value - expiresAt).TotalMilliseconds).ShouldBeLessThan(1);
+
+        EffectiveAccessResult expired = await WaitForExpirationAsync(admin, root, member.Id, grant.AuthorizationToken, expiresAt);
+        expired.Access.ShouldBe(EffectiveAccessLevel.None);
+        expired.Sources.ShouldBeEmpty();
+        PermissionCheckResult afterExpiry = await checker.CheckAsync(check);
+        afterExpiry.IsAllowed.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task ManagerGrants_RejectExpiration_AndRemainDurable()
+    {
+        using var admin = await _auth.CreateRootAdminClientAsync();
+        RootResult root = await GetRootAsync(admin);
+        TestUser manager = await RegisterUserAsync(admin, "durablemanager");
+
+        using HttpResponseMessage rejected = await admin.PostAsJsonAsync(
+            GrantsPath("Folder", root.Id), GrantBody(manager.Id, "Manager", DateTimeOffset.UtcNow.AddHours(1)));
+        rejected.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+
+        GrantResult grant = await GrantAsync(admin, root, manager.Id, "Manager");
+        grant.ExpiresAt.ShouldBeNull();
+        using var scope = _factory.Services.CreateScope();
+        await AuthorizationTestData.UseRootTenantAsync(scope);
+        var reader = scope.ServiceProvider.GetRequiredService<IRelationshipReader>();
+        AuthorizationRelationshipPage stored = await reader.ReadAsync(new RelationshipQuery(
+            AuthorizationObjectType.Folder, root.Id.ToString(), AuthorizationRelation.Manager,
+            AuthorizationSubjects.For(new UserId(manager.Id)),
+            Consistency: AuthorizationConsistency.AtLeastAsFresh(new AuthorizationToken(grant.AuthorizationToken))));
+        stored.Relationships.Single().ExpiresAt.ShouldBeNull();
+    }
+
     [Fact]
     public async Task PendingGrant_IsNotEffective_AndFailedMutationIsNotReportedSuccessful()
     {
@@ -188,12 +265,13 @@ public sealed class DirectSharingTests
     }
 
     [Fact]
-    public async Task PendingRevocation_DeniesAccess_WhileStaleProviderRelationshipStillExists()
+    public async Task ExpiringGrantPendingRevocation_DeniesAccess_WhileStaleProviderRelationshipStillExists()
     {
         using var admin = await _auth.CreateRootAdminClientAsync();
         RootResult root = await GetRootAsync(admin);
         TestUser member = await RegisterUserAsync(admin, "pendingrevoke");
-        GrantResult grant = await GrantAsync(admin, root, member.Id, "Viewer");
+        DateTimeOffset expiresAt = DateTimeOffset.UtcNow.AddHours(1);
+        GrantResult grant = await GrantAsync(admin, root, member.Id, "Viewer", expiresAt);
         TokenResult token = await _auth.GetRootAdminTokenAsync();
 
         using WebApplicationFactory<Program> outage = CreateSpiceDbOutageFactory();
@@ -213,6 +291,7 @@ public sealed class DirectSharingTests
             AuthorizationObjectType.Folder, root.Id.ToString(), AuthorizationRelation.Viewer,
             AuthorizationSubjects.For(new UserId(member.Id))));
         stale.Relationships.ShouldNotBeEmpty();
+        stale.Relationships.Single().ExpiresAt.ShouldBe(expiresAt);
         var checker = scope.ServiceProvider.GetRequiredService<IPermissionChecker>();
         PermissionCheckResult check = await checker.CheckAsync(new PermissionCheck(
             new UserId(member.Id), AuthorizationObjects.For(new FolderId(root.Id)), AuthorizationPermission.View,
@@ -285,29 +364,31 @@ public sealed class DirectSharingTests
             confirmPassword = TestConstants.DefaultPassword,
             phoneNumber = (string?)null,
         });
-        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
         RegistrationResult registration = await response.DeserializeAsync<RegistrationResult>();
         return new TestUser(registration.UserId, email);
     }
 
-    private static object GrantBody(string subjectId, string relation) => new
+    private static object GrantBody(string subjectId, string relation, DateTimeOffset? expiresAt = null) => new
     {
         subjectType = "User",
         subjectId,
         relation,
         confirmOrganizationWide = false,
+        expiresAt,
     };
 
-    private static Task<GrantResult> GrantAsync(HttpClient client, RootResult root, string subjectId, string relation) =>
-        GrantAsync(client, "Folder", root.Id, subjectId, relation, root.AuthorizationToken);
+    private static Task<GrantResult> GrantAsync(
+        HttpClient client, RootResult root, string subjectId, string relation, DateTimeOffset? expiresAt = null) =>
+        GrantAsync(client, "Folder", root.Id, subjectId, relation, root.AuthorizationToken, expiresAt);
 
     private static async Task<GrantResult> GrantAsync(
         HttpClient client, string resourceType, Guid resourceId, string subjectId, string relation,
-        string? authorizationToken = null)
+        string? authorizationToken = null, DateTimeOffset? expiresAt = null)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, GrantsPath(resourceType, resourceId))
         {
-            Content = JsonContent.Create(GrantBody(subjectId, relation)),
+            Content = JsonContent.Create(GrantBody(subjectId, relation, expiresAt)),
         };
         if (authorizationToken is not null) request.Headers.Add("X-Authz-Token", authorizationToken);
         using HttpResponseMessage response = await client.SendAsync(request);
@@ -328,6 +409,26 @@ public sealed class DirectSharingTests
         using HttpResponseMessage response = await client.SendAsync(request);
         response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
         return await response.DeserializeAsync<EffectiveAccessResult>();
+    }
+
+    private static async Task<EffectiveAccessResult> WaitForExpirationAsync(
+        HttpClient client,
+        RootResult root,
+        string subjectId,
+        string authorizationToken,
+        DateTimeOffset expiresAt)
+    {
+        DateTimeOffset deadline = expiresAt.AddSeconds(15);
+        while (DateTimeOffset.UtcNow <= deadline)
+        {
+            if (DateTimeOffset.UtcNow >= expiresAt)
+            {
+                EffectiveAccessResult effective = await GetEffectiveAccessAsync(client, root, subjectId, authorizationToken);
+                if (effective.Access == EffectiveAccessLevel.None) return effective;
+            }
+            await Task.Delay(TimeSpan.FromMilliseconds(100));
+        }
+        throw new TimeoutException($"SpiceDB did not deny the grant by its expiration deadline {expiresAt:O}.");
     }
 
     private static string GrantsPath(string resourceType, Guid resourceId) =>
@@ -352,12 +453,17 @@ public sealed class DirectSharingTests
     private sealed record RootResult(Guid Id, string AuthorizationToken);
     private sealed record RegistrationResult(string UserId);
     private sealed record TestUser(string Id, string Email);
-    private sealed record GrantResult(Guid Id, ResourceGrantStatus Status, string AuthorizationToken);
+    private sealed record GrantResult(
+        Guid Id,
+        ResourceGrantStatus Status,
+        string AuthorizationToken,
+        DateTimeOffset? ExpiresAt);
     private sealed record EffectiveAccessResult(
         EffectiveAccessLevel Access,
         IReadOnlyList<EffectiveAccessSourceResult> Sources);
     private sealed record EffectiveAccessSourceResult(
         Guid? GrantId,
         EffectiveAccessSourceKind Source,
-        AuthorizationRelation Relation);
+        AuthorizationRelation Relation,
+        DateTimeOffset? ExpiresAt);
 }

@@ -14,7 +14,7 @@ public sealed class FolderHierarchy(AuthorizationDbContext db) : IFolderHierarch
         CancellationToken cancellationToken = default)
     {
         Folder? folder = await db.Folders.AsNoTracking()
-            .SingleOrDefaultAsync(x => x.Id == folderId && x.OrganizationId == organizationId, cancellationToken)
+            .SingleOrDefaultAsync(x => x.Id == folderId && x.OrganizationId == organizationId && !x.IsDeleted, cancellationToken)
             .ConfigureAwait(false);
         return folder is null ? null : Descriptor(folder);
     }

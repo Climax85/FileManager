@@ -17,6 +17,7 @@ using FSH.Modules.Authorization.Contracts.v1.MoveResource;
 using FSH.Modules.Authorization.Features.v1.GetOrganizationRoot;
 using FSH.Modules.Authorization.Features.v1.Sharing;
 using FSH.Modules.Authorization.Features.v1.OrganizationalUnits;
+using FSH.Modules.Authorization.Features.v1.Trash;
 using FSH.Modules.Authorization.Infrastructure;
 using FSH.Modules.Authorization.Services;
 using Microsoft.AspNetCore.Builder;
@@ -90,6 +91,7 @@ public sealed class AuthorizationModule : IModule
         builder.Services.AddScoped<IFolderHierarchy, FolderHierarchy>();
         builder.Services.AddScoped<IFolderAuthorization, FolderAuthorization>();
         builder.Services.AddScoped<FolderCommandService>();
+        builder.Services.AddScoped<TrashLifecycleService>();
         builder.Services.AddScoped<IResourceMoveAuthorization, ResourceMoveAuthorizer>();
         builder.Services.AddScoped<IResourceMoveHandler, FolderResourceMoveHandler>();
         builder.Services.AddHeroDbContext<AuthorizationDbContext>();
@@ -129,5 +131,11 @@ public sealed class AuthorizationModule : IModule
         group.MapChangeOrganizationalUnitParentEndpoint();
         group.MapAddOrganizationalUnitMemberEndpoint();
         group.MapRemoveOrganizationalUnitMemberEndpoint();
+        group.MapDeleteFolderEndpoint();
+        group.MapRestoreFolderEndpoint();
+        group.MapListTrashEndpoint();
+        group.MapGetTrashRetentionEndpoint();
+        group.MapUpdateTrashRetentionEndpoint();
+        group.MapPurgeExpiredTrashEndpoint();
     }
 }
