@@ -23,6 +23,7 @@ const ACTIVE_GRANT = {
   authorizationToken: "grant-token",
   createdAt: "2026-11-23T12:01:00Z",
   confirmedAt: "2026-11-23T12:01:01Z",
+  expiresAt: "2026-11-24T12:30:00Z",
 };
 
 test.beforeEach(async ({ page }) => {
@@ -43,9 +44,10 @@ test("organization-wide sharing explains consequences and requires explicit conf
       subjectId: "root",
       relation: "Viewer",
       confirmOrganizationWide: true,
+      expiresAt: null,
     });
     expect(body.subjectId).not.toBe("*");
-    await route.fulfill({ json: { ...ACTIVE_GRANT, subjectType: "Organization", subjectId: "root" } });
+    await route.fulfill({ json: { ...ACTIVE_GRANT, subjectType: "Organization", subjectId: "root", expiresAt: null } });
   });
 
   await page.goto("/file-manager");
@@ -86,7 +88,7 @@ test("effective access distinguishes direct, inherited, and organization sources
       access: "Editor",
       authorizationToken: "effective-token",
       sources: [
-        { grantId: ACTIVE_GRANT.id, source: "Direct", resourceType: "Folder", resourceId: ROOT.id, relation: "Viewer" },
+        { grantId: ACTIVE_GRANT.id, source: "Direct", resourceType: "Folder", resourceId: ROOT.id, relation: "Viewer", expiresAt: ACTIVE_GRANT.expiresAt },
         { grantId: null, source: "Inherited", resourceType: "Folder", resourceId: "parent-id", relation: "Editor" },
         { grantId: null, source: "Organization", resourceType: "Folder", resourceId: ROOT.id, relation: "Viewer" },
       ],
@@ -100,4 +102,33 @@ test("effective access distinguishes direct, inherited, and organization sources
   await expect(page.getByText("Direct", { exact: true })).toBeVisible();
   await expect(page.getByText("Inherited", { exact: true })).toBeVisible();
   await expect(page.getByText("Organization", { exact: true })).toBeVisible();
+  await expect(page.getByText("Access expires", { exact: false })).toBeVisible();
+});
+
+test("viewer expiration is submitted as UTC and manager grants stay durable", async ({ page }) => {
+  await mockJsonResponse(page, `**/api/v1/authorization/resources/Folder/${ROOT.id}/grants`, {
+    grants: [ACTIVE_GRANT],
+    authorizationToken: "grant-token",
+  });
+  const bodies: Array<{ relation: string; expiresAt: string | null }> = [];
+  await page.route(`**/api/v1/authorization/resources/Folder/${ROOT.id}/grants`, async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    const body = route.request().postDataJSON();
+    bodies.push(body);
+    await route.fulfill({ json: { ...ACTIVE_GRANT, relation: body.relation, expiresAt: body.expiresAt } });
+  });
+
+  await page.goto("/file-manager");
+  await page.getByLabel("User ID").fill(TEST_USER.sub);
+  await page.getByLabel("Expiration (optional)").fill("2026-11-24T13:30");
+  await page.getByRole("button", { name: "Grant access" }).click();
+  await expect.poll(() => bodies.length).toBe(1);
+  expect(bodies[0].expiresAt).toBe(new Date("2026-11-24T13:30").toISOString());
+
+  await page.getByLabel("Access level").selectOption("Manager");
+  await expect(page.getByLabel("Expiration (optional)")).toHaveCount(0);
+  await expect(page.getByText("Manager grants are durable and do not expire.")).toBeVisible();
+  await page.getByRole("button", { name: "Grant access" }).click();
+  await expect.poll(() => bodies.length).toBe(2);
+  expect(bodies[1].expiresAt).toBeNull();
 });
