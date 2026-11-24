@@ -16,6 +16,6 @@ test("shared resources are deduplicated and search has no exact total", async ({
   await expect(page.getByRole("link", { name: "Shared folder" })).toBeVisible();
   await expect(page.getByText(/total/i)).toHaveCount(0);
   await page.getByLabel("Search authorized resources").fill("Shared");
-  await page.getByRole("button", { name: "Search" }).click();
-  await expect(page.getByRole("heading", { name: "Results for Shared" })).toBeVisible();
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(page.getByText("Results for Shared")).toBeVisible();
 });

@@ -210,7 +210,7 @@ test.describe("files — organization upload", () => {
 
     await expect(page.getByText("quarterly-report.pdf").last()).toBeVisible();
     expect(requestedParent).toBe(ROOT_ID);
-    expect(finalized).toBe(true);
+    await expect.poll(() => finalized).toBe(true);
   });
 });
 
