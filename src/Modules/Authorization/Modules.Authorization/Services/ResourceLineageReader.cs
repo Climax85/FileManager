@@ -34,7 +34,7 @@ public sealed class ResourceLineageReader(
         }
 
         IReadOnlyList<FolderDescriptor> path = await folderHierarchy
-            .GetPathAsync(folderId, organizationId, cancellationToken).ConfigureAwait(false);
+            .GetPathIncludingDeletedAsync(folderId, organizationId, cancellationToken).ConfigureAwait(false);
         lineage.AddRange(path
             .Where(folder => lineage.All(x => x.Type != AuthorizationObjectType.Folder || x.ObjectId != folder.Id.ToString()))
             .Select(folder => AuthorizationObjects.For(folder.Id)));

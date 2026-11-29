@@ -25,4 +25,10 @@ public interface IOrganizationRootProvisioner
         UserId userId,
         bool isAdministrator,
         CancellationToken cancellationToken = default);
+
+    ValueTask<RelationshipConfirmation> SynchronizeMemberAsync(
+        OrganizationId organizationId,
+        UserId userId,
+        bool isMember,
+        CancellationToken cancellationToken = default);
 }

@@ -6,7 +6,7 @@ export type ShareableResource = {
 };
 
 export type GrantRelation = "Viewer" | "Editor" | "Manager";
-export type GrantSubjectType = "User" | "Organization";
+export type GrantSubjectType = "User" | "Group" | "OrganizationalUnit" | "Organization";
 export type ResourceGrantStatus = "Pending" | "Active" | "RevocationPending" | "Revoked";
 
 export type ResourceGrant = {
@@ -24,8 +24,7 @@ export type ResourceGrant = {
 };
 
 export type EffectiveAccessSource = {
-  grantId: string | null;
-  source: "Direct" | "Inherited" | "Organization";
+  source: "Direct" | "Inherited" | "Organization" | "Group" | "OrganizationalUnit";
   resourceType: "File" | "Folder";
   resourceId: string;
   relation: GrantRelation;

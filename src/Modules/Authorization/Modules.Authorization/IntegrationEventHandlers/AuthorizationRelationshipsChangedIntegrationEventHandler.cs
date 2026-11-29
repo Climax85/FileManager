@@ -27,6 +27,8 @@ public sealed class AuthorizationRelationshipsChangedIntegrationEventHandler(
             db.RelationshipSyncs.Add(sync);
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
         }
+        if (sync.Status == RelationshipSynchronizationStatus.Confirmed) return;
+
 
         RelationshipConfirmation confirmation = await writer.WriteAsync(@event.Id, @event.Mutations, ct).ConfigureAwait(false);
         var grant = await db.ResourceGrants.SingleOrDefaultAsync(x => x.OperationId == @event.Id, ct).ConfigureAwait(false);

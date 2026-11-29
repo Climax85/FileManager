@@ -10,6 +10,7 @@ using FSH.Modules.Auditing.Contracts;
 using FSH.Modules.Identity.Contracts.DTOs;
 using FSH.Modules.Identity.Contracts.Events;
 using FSH.Modules.Identity.Contracts.Services;
+using FSH.Modules.Authorization.Contracts;
 using FSH.Modules.Identity.Data;
 using FSH.Modules.Identity.Domain;
 using Microsoft.AspNetCore.Identity;
@@ -25,7 +26,8 @@ internal sealed class UserRoleService(
     ICurrentUser currentUser,
     IUserPermissionService userPermissionService,
     IAuditClient auditClient,
-    IOutboxStore outboxStore,
+    EfCoreOutboxStore<IdentityDbContext> outboxStore,
+    IOrganizationRootProvisioner organizationProvisioner,
     TimeProvider timeProvider) : IUserRoleService
 {
     public async Task<string> AssignRolesAsync(string userId, List<UserRoleDto> userRoles, CancellationToken cancellationToken)
@@ -79,8 +81,18 @@ internal sealed class UserRoleService(
             await outboxStore.AddAsync(integrationEvent, cancellationToken).ConfigureAwait(false);
         }
 
+
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        if (adminChange.HasValue)
+        {
+            await organizationProvisioner.SynchronizeAdministratorAsync(
+                new OrganizationId(organizationId),
+                new UserId(user.Id),
+                adminChange.Value == OrganizationAdminChange.Added,
+                cancellationToken).ConfigureAwait(false);
+        }
+
 
         if (adminChange.HasValue)
         {
@@ -188,7 +200,7 @@ internal sealed class UserRoleService(
             throw new ForbiddenException("The root tenant administrator cannot be demoted.");
         }
 
-        int adminCount = (await userManager.GetUsersInRoleAsync(RoleConstants.Admin)).Count;
+        int adminCount = (await userManager.GetUsersInRoleAsync(RoleConstants.Admin)).Count(u => u.IsActive);
         if (adminCount <= 1)
         {
             await AuditAdminChangeAsync(

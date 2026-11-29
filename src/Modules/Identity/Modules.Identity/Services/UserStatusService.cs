@@ -22,7 +22,8 @@ internal sealed class UserStatusService(
     IAuditClient auditClient,
     IdentityDbContext identityDb,
     GroupAuthorizationProjection groupProjection,
-    IUserOffboarding userOffboarding) : IUserStatusService
+    IUserOffboarding userOffboarding,
+    IOrganizationRootProvisioner organizationProvisioner) : IUserStatusService
 {
     // Soft-delete is functionally identical to deactivation — delegate so the same admin/self/last-admin
     // guards and audit pipeline apply uniformly to both DELETE /users/{id} and PATCH /users/{id}.
@@ -85,6 +86,13 @@ internal sealed class UserStatusService(
         {
             await AuditPolicyFailureAsync(context, "ActorNotAdmin", cancellationToken);
             throw new ForbiddenException("Only administrators can change user status.");
+        }
+
+        if (!await userManager.GetTwoFactorEnabledAsync(context.Actor)
+            || currentUser.GetUserClaims()?.Any(x => x.Type == "amr" && x.Value == "mfa") is not true)
+        {
+            await AuditPolicyFailureAsync(context, "MfaRequired", cancellationToken);
+            throw new ForbiddenException("Multi-factor authentication is required to offboard organization members.");
         }
 
         if (!context.ActivateUser && context.ActorId.ToString() == context.TargetUser.Id)
@@ -152,8 +160,14 @@ internal sealed class UserStatusService(
             identityDb.UserGroups.RemoveRange(memberships);
             await identityDb.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
             await userOffboarding.OffboardAsync(
-                new OrganizationId(context.TenantId!), new UserId(context.TargetUser.Id), cancellationToken).ConfigureAwait(false);
+                new OrganizationId(context.TenantId!), new UserId(context.TargetUser.Id), cancellationToken: cancellationToken).ConfigureAwait(false);
         }
+
+        await organizationProvisioner.SynchronizeMemberAsync(
+            new OrganizationId(context.TenantId!),
+            new UserId(context.TargetUser.Id),
+            context.ActivateUser,
+            cancellationToken).ConfigureAwait(false);
 
         await auditClient.WriteActivityAsync(
             ActivityKind.Command,

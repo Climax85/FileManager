@@ -18,6 +18,7 @@ public sealed class OrganizationalUnitService(
     ICurrentUser currentUser,
     IOrganizationMembershipReader membershipReader,
     IOrganizationAdminReader administrators,
+    IOrganizationAdminMfaReader mfaReader,
     OrganizationalUnitHierarchy hierarchy,
     IRelationshipWriter relationshipWriter,
     EfCoreOutboxStore<AuthorizationDbContext> outbox,
@@ -155,6 +156,12 @@ public sealed class OrganizationalUnitService(
         }
         IReadOnlyList<UserId> administratorIds = await administrators.GetAdministratorIdsAsync(cancellationToken).ConfigureAwait(false);
         if (!administratorIds.Contains(userId)) throw new ForbiddenException("organization administrator access is required");
+        if (!await mfaReader.HasCompletedEnrollmentAsync(userId, cancellationToken).ConfigureAwait(false)
+            || currentUser.GetUserClaims()?.Any(x => x.Type == "amr" && x.Value == "mfa") is not true)
+        {
+            throw new ForbiddenException("Multi-factor authentication is required for organizational unit administration.");
+        }
+
         return organizationId;
     }
 

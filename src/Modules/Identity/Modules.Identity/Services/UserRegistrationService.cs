@@ -7,6 +7,7 @@ using FSH.Framework.Mailing;
 using FSH.Framework.Mailing.Services;
 using FSH.Framework.Shared.Constants;
 using FSH.Framework.Shared.Multitenancy;
+using FSH.Modules.Authorization.Contracts;
 using FSH.Modules.Identity.Contracts.Events;
 using FSH.Modules.Identity.Contracts.Services;
 using FSH.Modules.Identity.Data;
@@ -27,7 +28,8 @@ internal sealed class UserRegistrationService(
     IJobService jobService,
     IMailService mailService,
     IMultiTenantContextAccessor<AppTenantInfo> multiTenantContextAccessor,
-    IOutboxStore outboxStore) : IUserRegistrationService
+    IOutboxStore outboxStore,
+    IOrganizationRootProvisioner organizationProvisioner) : IUserRegistrationService
 {
     public async Task<string> GetOrCreateFromPrincipalAsync(ClaimsPrincipal principal, CancellationToken cancellationToken = default)
     {
@@ -281,6 +283,11 @@ internal sealed class UserRegistrationService(
         {
             await db.SaveChangesAsync(cancellationToken);
         }
+        await organizationProvisioner.SynchronizeMemberAsync(
+            new OrganizationId(multiTenantContextAccessor.MultiTenantContext!.TenantInfo!.Id!),
+            new UserId(user.Id),
+            true,
+            cancellationToken).ConfigureAwait(false);
     }
 
     private async Task SendConfirmationEmailAsync(FshUser user, string origin, CancellationToken cancellationToken)

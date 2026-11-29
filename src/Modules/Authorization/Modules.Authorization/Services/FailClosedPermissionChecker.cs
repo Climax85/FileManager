@@ -16,6 +16,7 @@ public sealed class FailClosedPermissionChecker(
     ICurrentUser currentUser,
     IOrganizationMembershipReader membershipReader,
     ResourceLineageReader lineageReader,
+    IOrganizationGroupReader groupReader,
     OrganizationalUnitHierarchy unitHierarchy) : IPermissionChecker
 {
     public async ValueTask<PermissionCheckResult> CheckAsync(
@@ -54,6 +55,11 @@ public sealed class FailClosedPermissionChecker(
         string? tenant = currentUser.GetTenant();
         if (string.IsNullOrWhiteSpace(tenant)) return Deny(result);
         var organizationId = new OrganizationId(tenant);
+        bool hasPendingOrganizationMutation = await db.RelationshipSyncs.AsNoTracking()
+            .AnyAsync(x => x.OrganizationId == organizationId && x.Status == RelationshipSynchronizationStatus.Pending, cancellationToken)
+            .ConfigureAwait(false);
+        if (hasPendingOrganizationMutation) return Deny(result);
+
         IReadOnlyList<AuthorizationObject> lineage = await lineageReader.ReadAsync(
             result.Request.Resource, organizationId, result.Request.Consistency?.AtLeastAsFreshToken, cancellationToken)
             .ConfigureAwait(false);
@@ -75,6 +81,13 @@ public sealed class FailClosedPermissionChecker(
                 organizationId, result.Request.Subject, cancellationToken).ConfigureAwait(false);
             hasUnconfirmedMutation = memberUnitIds.Any(unitGrantIds.Contains);
         }
+        if (!hasUnconfirmedMutation && pendingSubjects.Any(x => x.SubjectType == AuthorizationObjectType.Group))
+        {
+            IReadOnlyList<GroupId> groups = await groupReader.GetGroupIdsAsync(result.Request.Subject, cancellationToken).ConfigureAwait(false);
+            hasUnconfirmedMutation = pendingSubjects.Any(x => x.SubjectType == AuthorizationObjectType.Group
+                && groups.Any(group => group.ToString() == x.SubjectId));
+        }
+
 
         FolderId[] folderIds = [.. lineage
             .Where(x => x.Type == AuthorizationObjectType.Folder)
