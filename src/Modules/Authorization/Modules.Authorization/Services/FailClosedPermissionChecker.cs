@@ -55,11 +55,6 @@ public sealed class FailClosedPermissionChecker(
         string? tenant = currentUser.GetTenant();
         if (string.IsNullOrWhiteSpace(tenant)) return Deny(result);
         var organizationId = new OrganizationId(tenant);
-        bool hasPendingOrganizationMutation = await db.RelationshipSyncs.AsNoTracking()
-            .AnyAsync(x => x.OrganizationId == organizationId && x.Status == RelationshipSynchronizationStatus.Pending, cancellationToken)
-            .ConfigureAwait(false);
-        if (hasPendingOrganizationMutation) return Deny(result);
-
         IReadOnlyList<AuthorizationObject> lineage = await lineageReader.ReadAsync(
             result.Request.Resource, organizationId, result.Request.Consistency?.AtLeastAsFreshToken, cancellationToken)
             .ConfigureAwait(false);
