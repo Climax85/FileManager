@@ -24,6 +24,7 @@ export type ResourceGrant = {
 };
 
 export type EffectiveAccessSource = {
+  grantId: string | null;
   source: "Direct" | "Inherited" | "Organization" | "Group" | "OrganizationalUnit";
   resourceType: "File" | "Folder";
   resourceId: string;
