@@ -14,6 +14,7 @@ public sealed class AuthorizationReconciliationService(
     IRelationshipWriter writer,
     IEventBus eventBus,
     IEventSerializer serializer,
+    IUserOffboarding userOffboarding,
     TimeProvider timeProvider)
 {
     public async ValueTask<int> ReconcileAsync(CancellationToken cancellationToken = default)
@@ -32,10 +33,23 @@ public sealed class AuthorizationReconciliationService(
             message.IsDead = false;
             repaired++;
         }
+        List<RelationshipSynchronization> pendingOffboarding = await db.RelationshipSyncs.IgnoreQueryFilters()
+            .Where(x => x.Status == RelationshipSynchronizationStatus.Pending && x.LastError != null && x.LastError.StartsWith("offboarding:"))
+            .Take(100)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        foreach (RelationshipSynchronization operation in pendingOffboarding)
+        {
+            await userOffboarding.OffboardAsync(
+                operation.OrganizationId,
+                new UserId(operation.LastError!["offboarding:".Length..]),
+                operation.OperationId,
+                cancellationToken).ConfigureAwait(false);
+            repaired++;
+        }
+
 
         List<ResourceGrant> grants = await db.ResourceGrants.IgnoreQueryFilters()
             .Where(x => x.Status == ResourceGrantStatus.Pending
-                || x.Status == ResourceGrantStatus.Active
                 || x.Status == ResourceGrantStatus.RevocationPending)
             .Take(100)
             .ToListAsync(cancellationToken).ConfigureAwait(false);

@@ -108,6 +108,38 @@ services:
       timeout: 10s
       retries: 10
       start_period: 120s
+  spicedb-postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: spicedb
+      POSTGRES_USER: spicedb
+      POSTGRES_PASSWORD: ${SPICEDB_POSTGRES_PASSWORD:?SPICEDB_POSTGRES_PASSWORD is required}
+    volumes:
+      - spicedb_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U spicedb -d spicedb"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  spicedb-migrate:
+    image: authzed/spicedb:v1.57.1
+    restart: "no"
+    depends_on:
+      spicedb-postgres: { condition: service_healthy }
+    command: ["migrate", "head", "--datastore-engine", "postgres", "--datastore-conn-uri", "postgres://spicedb:${SPICEDB_POSTGRES_PASSWORD}@spicedb-postgres:5432/spicedb?sslmode=require"]
+
+  spicedb:
+    image: authzed/spicedb:v1.57.1
+    restart: unless-stopped
+    depends_on:
+      spicedb-migrate: { condition: service_completed_successfully }
+    command: ["serve", "--grpc-preshared-key", "${SPICEDB_PRESHARED_KEY:?SPICEDB_PRESHARED_KEY is required}", "--datastore-engine", "postgres", "--datastore-conn-uri", "postgres://spicedb:${SPICEDB_POSTGRES_PASSWORD}@spicedb-postgres:5432/spicedb?sslmode=require", "--grpc-tls-cert-path", "/run/secrets/spicedb.crt", "--grpc-tls-key-path", "/run/secrets/spicedb.key"]
+    volumes:
+      - ${SPICEDB_TLS_CERT_PATH:?SPICEDB_TLS_CERT_PATH is required}:/run/secrets/spicedb.crt:ro
+      - ${SPICEDB_TLS_KEY_PATH:?SPICEDB_TLS_KEY_PATH is required}:/run/secrets/spicedb.key:ro
+
   migrator:
     build:
       context: ../..
@@ -119,6 +151,12 @@ services:
       postgres: { condition: service_healthy }
     environment:
       DOTNET_ENVIRONMENT: Production
+      Authorization__SpiceDB__Endpoint: https://spicedb:50051
+      Authorization__SpiceDB__PresharedKey: ${SPICEDB_PRESHARED_KEY}
+      Authorization__SpiceDB__UseTls: "true"
+      Files__Scanner__Host: clamav
+      Files__Scanner__Port: "3310"
+      Files__Scanner__TimeoutMilliseconds: "30000"
       DatabaseOptions__ConnectionString: Host=postgres;Database=fsh;Username=fsh;Password=${POSTGRES_PASSWORD}
       CachingOptions__Redis: redis,password=${REDIS_PASSWORD}
       JwtOptions__SigningKey: ${JWT_SIGNING_KEY:?JWT_SIGNING_KEY is required}
@@ -137,6 +175,7 @@ services:
       redis:      { condition: service_healthy }
       minio:      { condition: service_healthy }
       minio-init: { condition: service_completed_successfully }
+      spicedb: { condition: service_started }
       migrator:   { condition: service_completed_successfully }
       clamav:     { condition: service_healthy }
     environment:
@@ -146,6 +185,9 @@ services:
       CachingOptions__Redis: redis,password=${REDIS_PASSWORD}
       JwtOptions__SigningKey: ${JWT_SIGNING_KEY}
       Seed__DefaultAdminPassword: ${SEED_ADMIN_PASSWORD}
+      Authorization__SpiceDB__Endpoint: https://spicedb:50051
+      Authorization__SpiceDB__PresharedKey: ${SPICEDB_PRESHARED_KEY}
+      Authorization__SpiceDB__UseTls: "true"
       Storage__Provider: s3
       Storage__S3__ServiceUrl: http://minio:9000
       Storage__S3__AccessKey: ${MINIO_ROOT_USER}
@@ -196,6 +238,7 @@ services:
 
 volumes:
   pg_data:
+  spicedb_pg_data:
   redis_data:
   minio_data:
   clamav_data:

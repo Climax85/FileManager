@@ -14,6 +14,7 @@ public sealed class ResourceDiscoveryService(
     AuthorizationDbContext db,
     ICurrentUser currentUser,
     IOrganizationMembershipReader membershipReader,
+    IPermissionChecker permissionChecker,
     IAuthorizationDiscovery authorizationDiscovery,
     IFileDiscoveryMetadata fileMetadata)
 {
@@ -41,26 +42,41 @@ public sealed class ResourceDiscoveryService(
             userId, AuthorizationObjectType.File, AuthorizationPermission.View, query.PageSize,
             cursor.File is null ? null : new AuthorizationCursor(cursor.File), consistency), cancellationToken).ConfigureAwait(false);
 
-        Guid[] folderIds = [.. folders.Resources.Select(x => Guid.Parse(x.ObjectId))];
+        AuthorizationObject[] candidates = [.. folders.Resources, .. files.Resources];
+        PermissionCheck[] checks = [.. candidates.Select(resource => new PermissionCheck(
+            userId, resource, AuthorizationPermission.View, consistency))];
+        IReadOnlyList<PermissionCheckResult> authorized = await permissionChecker.CheckBulkAsync(
+            new BulkPermissionCheck(checks), cancellationToken).ConfigureAwait(false);
+        var allowed = authorized.Where(x => x.IsAllowed)
+            .Select(x => (x.Request.Resource.Type, x.Request.Resource.ObjectId))
+            .ToHashSet();
+        Guid[] folderIds = [.. folders.Resources
+            .Where(x => allowed.Contains((x.Type, x.ObjectId)))
+            .Select(x => Guid.Parse(x.ObjectId))];
         List<DiscoveredResource> items = await db.Folders.AsNoTracking()
-            .Where(x => folderIds.Contains(x.Id.Value))
+            .Where(x => folderIds.Contains(x.Id.Value) && !x.IsDeleted && x.SynchronizationId != null
+                && db.RelationshipSyncs.Any(sync => sync.OperationId == x.SynchronizationId
+                    && sync.Status == RelationshipSynchronizationStatus.Confirmed))
             .Select(x => new DiscoveredResource(
                 AuthorizationObjectType.Folder, x.Id.Value, x.Name, x.ParentId.HasValue ? x.ParentId.Value.Value : null, x.CreatedAt))
             .ToListAsync(cancellationToken).ConfigureAwait(false);
-        Guid[] fileIds = [.. files.Resources.Select(x => Guid.Parse(x.ObjectId))];
+        Guid[] fileIds = [.. files.Resources
+            .Where(x => allowed.Contains((x.Type, x.ObjectId)))
+            .Select(x => Guid.Parse(x.ObjectId))];
         items.AddRange(await fileMetadata.ReadAsync(fileIds, cancellationToken).ConfigureAwait(false));
+        items.InsertRange(0, cursor.Pending ?? []);
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
             items = [.. items.Where(x => x.Name.Contains(query.Search.Trim(), StringComparison.OrdinalIgnoreCase))];
         }
-
-        DiscoveredResource[] page = [.. items
+        DiscoveredResource[] ordered = [.. items
             .GroupBy(x => (x.ResourceType, x.Id))
             .Select(x => x.First())
             .OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(x => x.Id)
-            .Take(query.PageSize)];
-        string? nextCursor = EncodeCursor(folders.NextCursor?.Value, files.NextCursor?.Value);
+            .ThenBy(x => x.Id)];
+        DiscoveredResource[] page = [.. ordered.Take(query.PageSize)];
+        DiscoveredResource[] remaining = [.. ordered.Skip(query.PageSize)];
+        string? nextCursor = EncodeCursor(folders.NextCursor?.Value, files.NextCursor?.Value, remaining);
         string token = files.LookedUpAt?.Value ?? folders.LookedUpAt?.Value ?? query.AuthorizationToken ?? string.Empty;
         return new DiscoveredResourcePage(page, nextCursor, token);
     }
@@ -79,9 +95,10 @@ public sealed class ResourceDiscoveryService(
         }
     }
 
-    private static string? EncodeCursor(string? folder, string? file) => folder is null && file is null
-        ? null
-        : Convert.ToBase64String(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new DiscoveryCursor(folder, file))));
+    private static string? EncodeCursor(string? folder, string? file, DiscoveredResource[] pending) =>
+        folder is null && file is null && pending.Length == 0
+            ? null
+            : Convert.ToBase64String(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new DiscoveryCursor(folder, file, pending))));
 
-    private sealed record DiscoveryCursor(string? Folder, string? File);
+    private sealed record DiscoveryCursor(string? Folder, string? File, IReadOnlyList<DiscoveredResource>? Pending = null);
 }

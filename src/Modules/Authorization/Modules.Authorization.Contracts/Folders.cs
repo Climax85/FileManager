@@ -20,6 +20,11 @@ public interface IFolderHierarchy
         OrganizationId organizationId,
         CancellationToken cancellationToken = default);
 
+    ValueTask<IReadOnlyList<FolderDescriptor>> GetPathIncludingDeletedAsync(
+        FolderId folderId,
+        OrganizationId organizationId,
+        CancellationToken cancellationToken = default);
+
     ValueTask EnsureValidParentAsync(
         OrganizationId organizationId,
         FolderId parentId,

@@ -13,8 +13,19 @@ public sealed class UserOffboardingService(
     public async ValueTask OffboardAsync(
         OrganizationId organizationId,
         UserId userId,
+        Guid? operationId = null,
         CancellationToken cancellationToken = default)
     {
+        Guid syncOperationId = operationId ?? Guid.CreateVersion7();
+        RelationshipSynchronization? sync = await db.RelationshipSyncs
+            .SingleOrDefaultAsync(x => x.OperationId == syncOperationId, cancellationToken).ConfigureAwait(false);
+        if (sync is null)
+        {
+            sync = RelationshipSynchronization.Pending(syncOperationId, organizationId);
+            db.RelationshipSyncs.Add(sync);
+        }
+        sync.MarkFailed($"offboarding:{userId.Value}");
+
         List<ResourceGrant> grants = await db.ResourceGrants
             .Where(x => x.OrganizationId == organizationId
                 && x.SubjectType == AuthorizationObjectType.User
@@ -38,15 +49,21 @@ public sealed class UserOffboardingService(
                 AuthorizationRelation.DirectMember,
                 AuthorizationSubjects.For(userId)));
         }
-        if (mutations.Count == 0) return;
+        if (mutations.Count == 0)
+        {
+            db.RelationshipSyncs.Remove(sync);
+            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            return;
+        }
 
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         RelationshipConfirmation confirmation = await relationshipWriter.WriteAsync(
-            Guid.CreateVersion7(), mutations, cancellationToken).ConfigureAwait(false);
+            syncOperationId, mutations, cancellationToken).ConfigureAwait(false);
         foreach (ResourceGrant grant in grants)
         {
             grant.MarkRevoked(confirmation.WrittenAt.Value, now);
         }
+        sync.MarkConfirmed(confirmation.WrittenAt.Value);
         db.OrganizationalUnitMembers.RemoveRange(memberships);
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }

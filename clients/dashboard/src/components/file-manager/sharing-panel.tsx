@@ -135,6 +135,8 @@ export function SharingPanel({ resource, organizationId, authorizationToken }: S
             >
               <option value="User">User</option>
               <option value="Organization">All organization members</option>
+              <option value="Group">Group</option>
+              <option value="OrganizationalUnit">Organizational unit / cost center</option>
             </select>
           </div>
           <div className="space-y-2">
@@ -147,7 +149,7 @@ export function SharingPanel({ resource, organizationId, authorizationToken }: S
             >
               <option value="Viewer">Viewer — view and download</option>
               <option value="Editor">Editor — viewer plus content changes</option>
-              {subjectType === "User" ? <option value="Manager">Manager — editor plus sharing and lifecycle</option> : null}
+              {subjectType !== "Organization" && subjectType !== "OrganizationalUnit" ? <option value="Manager">Manager — editor plus sharing and lifecycle</option> : null}
             </select>
           </div>
           {relation === "Manager" ? (
@@ -168,9 +170,9 @@ export function SharingPanel({ resource, organizationId, authorizationToken }: S
               </p>
             </div>
           )}
-          {subjectType === "User" ? (
+          {subjectType !== "Organization" ? (
             <div className="space-y-2 md:col-span-2">
-              <Label htmlFor={`${id}-subject-id`}>User ID</Label>
+              <Label htmlFor={`${id}-subject-id`}>{subjectType === "User" ? "User ID" : subjectType === "Group" ? "Group ID" : "Organizational unit ID"}</Label>
               <Input
                 id={`${id}-subject-id`}
                 value={subjectId}
@@ -200,7 +202,7 @@ export function SharingPanel({ resource, organizationId, authorizationToken }: S
             </div>
           )}
           <div className="md:col-span-2">
-            <Button type="submit" disabled={grantMutation.isPending || (subjectType === "User" && !subjectId.trim())}>
+            <Button type="submit" disabled={grantMutation.isPending || (subjectType !== "Organization" && !subjectId.trim())}>
               {grantMutation.isPending ? "Synchronizing…" : "Grant access"}
             </Button>
           </div>

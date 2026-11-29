@@ -143,6 +143,12 @@ public sealed class FileManagerTrashStore(
                 && file.DeletedOnUtc <= cutoff)
             .ToListAsync(cancellationToken).ConfigureAwait(false);
         if (files.Count == 0) return [];
+        Guid[] stillDeletedIds = await db.FileAssets.IgnoreQueryFilters()
+            .Where(file => fileIds.Contains(file.Id) && file.IsDeleted && file.DeletedOnUtc <= cutoff)
+            .Select(file => file.Id)
+            .ToArrayAsync(cancellationToken).ConfigureAwait(false);
+        files = [.. files.Where(file => stillDeletedIds.Contains(file.Id))];
+
 
         foreach (FileAsset file in files)
         {
@@ -151,7 +157,8 @@ public sealed class FileManagerTrashStore(
 
         Guid[] ids = files.Select(file => file.Id).ToArray();
         await db.FileAssets.IgnoreQueryFilters()
-            .Where(file => EF.Property<string>(file, "TenantId") == currentUser.GetTenant() && ids.Contains(file.Id))
+            .Where(file => EF.Property<string>(file, "TenantId") == currentUser.GetTenant() && ids.Contains(file.Id)
+                && file.IsDeleted && file.DeletedOnUtc != null && file.DeletedOnUtc <= cutoff)
             .ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
 
         long totalBytes = files.Sum(file => file.SizeBytes);

@@ -107,6 +107,29 @@ public sealed class OrganizationRootProvisioner(
         return await ConfirmAsync(sync, mutations, cancellationToken).ConfigureAwait(false);
     }
 
+    public async ValueTask<RelationshipConfirmation> SynchronizeMemberAsync(
+        OrganizationId organizationId,
+        UserId userId,
+        bool isMember,
+        CancellationToken cancellationToken = default)
+    {
+        AuthorizationObject organization = AuthorizationObjects.For(organizationId);
+        AuthorizationSubject user = AuthorizationSubjects.For(userId);
+        RelationshipMutation mutation = isMember
+            ? RelationshipMutation.Touch(organization, AuthorizationRelation.Member, user)
+            : RelationshipMutation.Delete(organization, AuthorizationRelation.Member, user);
+        Guid operationId = Guid.CreateVersion7();
+        var sync = RelationshipSynchronization.Pending(operationId, organizationId);
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
+        {
+            db.RelationshipSyncs.Add(sync);
+            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            await outbox.AddAsync(Event(operationId, organizationId, [mutation]), cancellationToken).ConfigureAwait(false);
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        return await ConfirmAsync(sync, [mutation], cancellationToken).ConfigureAwait(false);
+    }
+
     private async ValueTask<RelationshipConfirmation> ConfirmAsync(
         RelationshipSynchronization sync,
         IReadOnlyCollection<RelationshipMutation> mutations,
