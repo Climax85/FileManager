@@ -39,24 +39,30 @@ public sealed class PurgeJobsTests
     #region PurgeDeletedFilesJob
 
     [Fact]
-    public async Task PurgeDeletedFilesJob_Should_HardDelete_Row_And_Remove_Bytes_When_Past_Retention()
+    public async Task PurgeDeletedFilesJob_Should_NeverAutomaticallyPurge_FileManagerTrash()
     {
-        // Arrange — upload + finalize a real object, soft-delete it, then backdate DeletedOnUtc
-        // past the retention window so the daily purge picks it up.
         using var client = await _auth.CreateRootAdminClientAsync();
-        var (id, storageKey) = await UploadFinalizeAndDeleteAsync(client, "purge-me.pdf", 256);
-
+        var (id, storageKey) = await UploadFinalizeAndDeleteAsync(client, "keep-file-manager-trash.pdf", 256);
         await BackdateDeletedOnUtcAsync(id, DateTimeOffset.UtcNow.AddDays(-90));
 
-        // Sanity: bytes are still in storage before the purge runs.
-        (await ObjectExistsAsync(storageKey)).ShouldBeTrue("bytes should exist until the purge job runs");
-
-        // Act — resolve and run the job directly.
         await RunJobAsync<PurgeDeletedFilesJob>(j => j.RunAsync(CancellationToken.None));
 
-        // Assert — row is hard-deleted (even ignoring query filters) and bytes are gone.
-        (await RowExistsIgnoringFiltersAsync(id)).ShouldBeFalse("soft-deleted row past retention must be hard-purged");
-        (await ObjectExistsAsync(storageKey)).ShouldBeFalse("storage object must be removed by the purge job");
+        (await RowExistsIgnoringFiltersAsync(id)).ShouldBeTrue("File Manager trash requires an explicit administrator purge");
+        (await ObjectExistsAsync(storageKey)).ShouldBeTrue("File Manager bytes remain recoverable until explicit purge");
+    }
+
+    [Fact]
+    public async Task PurgeDeletedFilesJob_Should_PreserveSpecializedModulePurgeBehavior()
+    {
+        using var client = await _auth.CreateRootAdminClientAsync();
+        var (id, storageKey) = await UploadFinalizeAndDeleteAsync(client, "purge-specialized.pdf", 256);
+        await BackdateDeletedOnUtcAsync(id, DateTimeOffset.UtcNow.AddDays(-90));
+        await ChangeOwnerTypeAsync(id, "Catalog");
+
+        await RunJobAsync<PurgeDeletedFilesJob>(j => j.RunAsync(CancellationToken.None));
+
+        (await RowExistsIgnoringFiltersAsync(id)).ShouldBeFalse("specialized module retention purge must remain intact");
+        (await ObjectExistsAsync(storageKey)).ShouldBeFalse("specialized module bytes must still be removed");
     }
 
     [Fact]
@@ -174,6 +180,17 @@ public sealed class PurgeJobsTests
             .IgnoreQueryFilters()
             .Where(f => f.Id == id)
             .ExecuteUpdateAsync(s => s.SetProperty(f => f.DeletedOnUtc, when));
+    }
+
+    private async Task ChangeOwnerTypeAsync(Guid id, string ownerType)
+    {
+        using var scope = _factory.Services.CreateScope();
+        SetTenantContext(scope);
+        var db = scope.ServiceProvider.GetRequiredService<FilesDbContext>();
+        await db.FileAssets
+            .IgnoreQueryFilters()
+            .Where(f => f.Id == id)
+            .ExecuteUpdateAsync(s => s.SetProperty(f => f.OwnerType, ownerType));
     }
 
     private async Task BackdateUploadDeadlineAsync(Guid id, DateTimeOffset when)

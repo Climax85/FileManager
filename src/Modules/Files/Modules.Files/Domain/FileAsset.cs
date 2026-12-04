@@ -3,6 +3,7 @@ using FSH.Framework.Core.Domain;
 using FSH.Framework.Core.Exceptions;
 using FSH.Modules.Files.Contracts.v1.DTOs;
 using FSH.Modules.Files.Domain.Events;
+using FSH.Modules.Authorization.Contracts;
 
 namespace FSH.Modules.Files.Domain;
 
@@ -25,6 +26,13 @@ public sealed class FileAsset : AggregateRoot<Guid>, ISoftDeletable
     public FileAssetStatus Status { get; private set; }
     public ScanStatus ScanStatus { get; private set; }
     public DateTimeOffset? UploadDeadline { get; private set; }
+    public Guid? ParentFolderId { get; private set; }
+    public Guid? AuthorizationOperationId { get; private set; }
+    public RelationshipSynchronizationStatus? AuthorizationSynchronizationStatus { get; private set; }
+    public bool AuthorizationConfirmed => AuthorizationSynchronizationStatus is null or RelationshipSynchronizationStatus.Confirmed;
+    public string? AuthorizationToken { get; private set; }
+    public string? AuthorizationSynchronizationError { get; private set; }
+    public DateTimeOffset? AuthorizationConfirmedAtUtc { get; private set; }
     public string CreatedByUserId { get; private set; } = default!;
     public DateTime CreatedAtUtc { get; private set; }
     public DateTime? UpdatedAtUtc { get; private set; }
@@ -34,6 +42,7 @@ public sealed class FileAsset : AggregateRoot<Guid>, ISoftDeletable
     public bool IsDeleted { get; private set; }
     public DateTimeOffset? DeletedOnUtc { get; private set; }
     public string? DeletedBy { get; private set; }
+    public Guid? DeletionId { get; private set; }
 
     private FileAsset() { }
 
@@ -48,7 +57,9 @@ public sealed class FileAsset : AggregateRoot<Guid>, ISoftDeletable
         string storageKey,
         Visibility visibility,
         string createdByUserId,
-        DateTimeOffset uploadDeadline)
+        DateTimeOffset uploadDeadline,
+        Guid? parentFolderId = null,
+        Guid? authorizationOperationId = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(ownerType);
         ArgumentException.ThrowIfNullOrWhiteSpace(originalFileName);
@@ -76,8 +87,59 @@ public sealed class FileAsset : AggregateRoot<Guid>, ISoftDeletable
             ScanStatus = ScanStatus.NotScanned,
             UploadDeadline = uploadDeadline,
             CreatedByUserId = createdByUserId,
-            CreatedAtUtc = DateTime.UtcNow
+            CreatedAtUtc = DateTime.UtcNow,
+            ParentFolderId = parentFolderId,
+            AuthorizationOperationId = authorizationOperationId,
+            AuthorizationSynchronizationStatus = authorizationOperationId is null
+                ? null
+                : RelationshipSynchronizationStatus.Pending
         };
+    }
+
+    public void BeginMove(Guid destinationFolderId, Guid operationId)
+    {
+        if (destinationFolderId == Guid.Empty || operationId == Guid.Empty)
+        {
+            throw new ArgumentException("A destination folder and synchronization operation are required.");
+        }
+        if (ParentFolderId is null)
+        {
+            throw new InvalidOperationException("Only organization file manager resources can be moved.");
+        }
+
+        ParentFolderId = destinationFolderId;
+        AuthorizationOperationId = operationId;
+        AuthorizationSynchronizationStatus = RelationshipSynchronizationStatus.Pending;
+        AuthorizationToken = null;
+        AuthorizationSynchronizationError = null;
+        AuthorizationConfirmedAtUtc = null;
+    }
+
+    public void MarkAuthorizationConfirmed(string authorizationToken, DateTimeOffset confirmedAt)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(authorizationToken);
+        if (AuthorizationOperationId is null)
+        {
+            throw new InvalidOperationException("This file has no authorization projection to confirm.");
+        }
+
+        AuthorizationToken = authorizationToken.Trim();
+        AuthorizationSynchronizationStatus = RelationshipSynchronizationStatus.Confirmed;
+        AuthorizationSynchronizationError = null;
+        AuthorizationConfirmedAtUtc = confirmedAt;
+    }
+
+    public void MarkAuthorizationFailed(string error)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(error);
+        if (AuthorizationOperationId is null)
+        {
+            throw new InvalidOperationException("This file has no authorization projection to retry.");
+        }
+
+        AuthorizationSynchronizationStatus = RelationshipSynchronizationStatus.Pending;
+        AuthorizationSynchronizationError = error.Length <= 2048 ? error : error[..2048];
+        AuthorizationConfirmedAtUtc = null;
     }
 
     public void MarkAvailable(long actualSize, ScanStatus scanResult)
@@ -96,12 +158,25 @@ public sealed class FileAsset : AggregateRoot<Guid>, ISoftDeletable
 
         SizeBytes = actualSize;
         ScanStatus = scanResult;
-        Status = scanResult == ScanStatus.Infected ? FileAssetStatus.Quarantined : FileAssetStatus.Available;
+        Status = scanResult == ScanStatus.Clean
+            ? FileAssetStatus.Available
+            : FileAssetStatus.Quarantined;
         UploadDeadline = null;
         UpdatedAtUtc = DateTime.UtcNow;
 
         AddDomainEvent(DomainEvent.Create((id, ts) =>
             new FileFinalizedDomainEvent(Id, OwnerType, OwnerId, Status, id, ts)));
+    }
+
+    public void SoftDelete(string deletedBy, DateTimeOffset deletedAt, Guid deletionId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(deletedBy);
+        if (IsDeleted) return;
+        IsDeleted = true;
+        DeletedBy = deletedBy;
+        DeletedOnUtc = deletedAt;
+        DeletionId = deletionId;
+        UpdatedAtUtc = deletedAt.UtcDateTime;
     }
 
     /// <summary>Reverses a soft delete. Idempotent.</summary>
@@ -111,6 +186,7 @@ public sealed class FileAsset : AggregateRoot<Guid>, ISoftDeletable
         IsDeleted = false;
         DeletedOnUtc = null;
         DeletedBy = null;
+        DeletionId = null;
         UpdatedAtUtc = DateTime.UtcNow;
     }
 

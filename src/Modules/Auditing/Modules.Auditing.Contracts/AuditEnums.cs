@@ -1,4 +1,4 @@
-﻿using System.Text.Json.Serialization;
+using System.Text.Json.Serialization;
 
 namespace FSH.Modules.Auditing.Contracts;
 
@@ -44,7 +44,16 @@ public enum SecurityAction
     PermissionDenied = 8,
     PolicyFailed = 9,
     ImpersonationStarted = 10,
-    ImpersonationEnded = 11
+    ImpersonationEnded = 11,
+    FileDownloadIssued = 12,
+    FileDownloadDenied = 13,
+    ResourceGranted = 14,
+    ResourceRevoked = 15,
+    ResourceMoved = 16,
+    ResourceDeleted = 17,
+    ResourceRestored = 18,
+    ResourcePurged = 19,
+    TrashRetentionChanged = 20
 }
 
 /// <summary>

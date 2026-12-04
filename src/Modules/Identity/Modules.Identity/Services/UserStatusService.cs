@@ -5,6 +5,9 @@ using FSH.Framework.Core.Exceptions;
 using FSH.Framework.Shared.Constants;
 using FSH.Framework.Shared.Multitenancy;
 using FSH.Modules.Auditing.Contracts;
+using FSH.Modules.Authorization.Contracts;
+using FSH.Modules.Identity.Data;
+using FSH.Modules.Identity.Services;
 using FSH.Modules.Identity.Contracts.Services;
 using FSH.Modules.Identity.Domain;
 using Microsoft.AspNetCore.Identity;
@@ -16,7 +19,11 @@ internal sealed class UserStatusService(
     UserManager<FshUser> userManager,
     IMultiTenantContextAccessor<AppTenantInfo> multiTenantContextAccessor,
     ICurrentUser currentUser,
-    IAuditClient auditClient) : IUserStatusService
+    IAuditClient auditClient,
+    IdentityDbContext identityDb,
+    GroupAuthorizationProjection groupProjection,
+    IUserOffboarding userOffboarding,
+    IOrganizationRootProvisioner organizationProvisioner) : IUserStatusService
 {
     // Soft-delete is functionally identical to deactivation — delegate so the same admin/self/last-admin
     // guards and audit pipeline apply uniformly to both DELETE /users/{id} and PATCH /users/{id}.
@@ -81,6 +88,13 @@ internal sealed class UserStatusService(
             throw new ForbiddenException("Only administrators can change user status.");
         }
 
+        if (!await userManager.GetTwoFactorEnabledAsync(context.Actor)
+            || currentUser.GetUserClaims()?.Any(x => x.Type == "amr" && x.Value == "mfa") is not true)
+        {
+            await AuditPolicyFailureAsync(context, "MfaRequired", cancellationToken);
+            throw new ForbiddenException("Multi-factor authentication is required to offboard organization members.");
+        }
+
         if (!context.ActivateUser && context.ActorId.ToString() == context.TargetUser.Id)
         {
             await AuditPolicyFailureAsync(context, "SelfDeactivationBlocked", cancellationToken);
@@ -132,6 +146,28 @@ internal sealed class UserStatusService(
         {
             throw new CustomException("Toggle status failed", result.Errors.Select(e => e.Description).ToList(), HttpStatusCode.BadRequest);
         }
+
+        if (!context.ActivateUser)
+        {
+            List<UserGroup> memberships = await identityDb.UserGroups
+                .Where(x => x.UserId == context.TargetUser.Id)
+                .ToListAsync(cancellationToken).ConfigureAwait(false);
+            foreach (Guid groupId in memberships.Select(x => x.GroupId).Distinct())
+            {
+                await groupProjection.SaveMembershipChangesAsync(
+                    groupId, [], [context.TargetUser.Id], cancellationToken).ConfigureAwait(false);
+            }
+            identityDb.UserGroups.RemoveRange(memberships);
+            await identityDb.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            await userOffboarding.OffboardAsync(
+                new OrganizationId(context.TenantId!), new UserId(context.TargetUser.Id), cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
+
+        await organizationProvisioner.SynchronizeMemberAsync(
+            new OrganizationId(context.TenantId!),
+            new UserId(context.TargetUser.Id),
+            context.ActivateUser,
+            cancellationToken).ConfigureAwait(false);
 
         await auditClient.WriteActivityAsync(
             ActivityKind.Command,
